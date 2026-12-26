@@ -1,0 +1,3448 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>子任务路由</title>
+<style>
+  :root {
+    --bg: var(--orca-background, #ffffff);
+    --fg: var(--orca-foreground, #14151a);
+    --danger: var(--orca-destructive, #dc3545);
+    --raised: color-mix(in srgb, var(--fg) 3.2%, var(--bg));
+    --card: color-mix(in srgb, var(--fg) 1.5%, var(--bg));
+    --card-hover: color-mix(in srgb, var(--fg) 4.5%, var(--bg));
+    --line: color-mix(in srgb, var(--fg) 10%, var(--bg));
+    --line-strong: color-mix(in srgb, var(--fg) 18%, var(--bg));
+    --t1: color-mix(in srgb, var(--fg) 92%, var(--bg));
+    --t2: color-mix(in srgb, var(--fg) 60%, var(--bg));
+    --t3: color-mix(in srgb, var(--fg) 40%, var(--bg));
+    --accent: #3b82f6;
+    --success: #16a34a;
+    --warning: #d97706;
+    --radius-card: 10px;
+    --radius-ctrl: 7px;
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+    --font-mono: ui-monospace, "SF Mono", Menlo, Monaco, monospace;
+    --glass: color-mix(in srgb, var(--bg) 84%, transparent);
+    --shadow-pop: 0 8px 24px color-mix(in srgb, #000 14%, transparent), 0 1px 3px color-mix(in srgb, #000 8%, transparent);
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--t1);
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  body {
+    padding: 12px;
+    min-height: 100vh;
+  }
+
+  /* Custom slim scrollbars */
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--fg) 14%, transparent);
+    border-radius: 99px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--fg) 26%, transparent);
+  }
+
+  button, input, select, textarea {
+    font: inherit;
+    color: inherit;
+  }
+
+  .app {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
+  .mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .truncate {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    line-height: 0;
+  }
+
+  .icon svg {
+    display: block;
+  }
+
+  /* Top 1-line project bar */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    position: relative;
+    z-index: 30;
+  }
+
+  .project-picker {
+    position: relative;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .project-trigger {
+    width: 100%;
+    max-width: 100%;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 8px 0 9px;
+    border-radius: var(--radius-ctrl);
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--t1);
+    font-weight: 600;
+    font-size: 12.5px;
+    cursor: pointer;
+    transition: background 120ms ease, border-color 120ms ease;
+    text-align: left;
+  }
+
+  .project-trigger:hover {
+    background: var(--card-hover);
+    border-color: var(--line-strong);
+  }
+
+  .project-trigger .proj-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .project-trigger .chev {
+    color: var(--t3);
+  }
+
+  .project-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    min-width: 210px;
+    background: var(--bg);
+    border: 1px solid var(--line-strong);
+    border-radius: 9px;
+    padding: 4px;
+    box-shadow: var(--shadow-pop);
+    z-index: 50;
+    max-height: 280px;
+    overflow-y: auto;
+  }
+
+  .project-option {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 8px;
+    border: none;
+    background: transparent;
+    border-radius: 6px;
+    cursor: pointer;
+    text-align: left;
+    font-size: 12px;
+    color: var(--t1);
+    transition: background 100ms ease;
+  }
+
+  .project-option:hover {
+    background: var(--card-hover);
+  }
+
+  .project-option.active {
+    background: color-mix(in srgb, var(--accent) 12%, var(--bg));
+    color: var(--t1);
+    font-weight: 600;
+  }
+
+  .project-option .opt-sub {
+    margin-left: auto;
+    font-size: 10.5px;
+    color: var(--t3);
+    font-weight: 400;
+    flex-shrink: 0;
+  }
+
+  .project-option .opt-sub.indep {
+    color: var(--success);
+  }
+
+  .topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  /* Compact dual-state pill: 全局 / 独立 */
+  .mode-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px;
+    border-radius: 99px;
+    background: var(--raised);
+    border: 1px solid var(--line);
+    cursor: pointer;
+    height: 28px;
+    gap: 1px;
+    user-select: none;
+  }
+
+  .mode-pill span {
+    font-size: 10.5px;
+    font-weight: 500;
+    padding: 0 7px;
+    height: 22px;
+    line-height: 22px;
+    border-radius: 99px;
+    color: var(--t3);
+    transition: all 140ms ease;
+  }
+
+  .mode-pill span.active {
+    background: var(--bg);
+    color: var(--t1);
+    font-weight: 600;
+    box-shadow: 0 1px 2px color-mix(in srgb, #000 10%, transparent);
+  }
+
+  .mode-pill span.active.indep {
+    color: var(--success);
+  }
+
+  /* Icon buttons */
+  .icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-ctrl);
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--t2);
+    cursor: pointer;
+    padding: 0;
+    flex-shrink: 0;
+    transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+  }
+
+  .icon-btn:hover {
+    background: var(--card-hover);
+    color: var(--t1);
+  }
+
+  .icon-btn.bordered {
+    border-color: var(--line);
+    background: var(--card);
+  }
+
+  .icon-btn.sm {
+    width: 22px;
+    height: 22px;
+    border-radius: 5px;
+  }
+
+  .icon-btn.danger:hover {
+    background: color-mix(in srgb, var(--danger) 12%, var(--bg));
+    color: var(--danger);
+  }
+
+  .icon-btn.spinning .icon svg {
+    animation: spin 0.8s linear infinite;
+  }
+
+  @keyframes spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+
+  /* Notice & Error toast strip */
+  .toast {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 9px;
+    border-radius: var(--radius-ctrl);
+    font-size: 11.5px;
+    line-height: 1.35;
+    border: 1px solid var(--line);
+    background: var(--raised);
+  }
+
+  .toast.error {
+    border-color: color-mix(in srgb, var(--danger) 35%, var(--bg));
+    background: color-mix(in srgb, var(--danger) 8%, var(--bg));
+    color: var(--danger);
+  }
+
+  .toast.notice {
+    border-color: color-mix(in srgb, var(--accent) 30%, var(--bg));
+    background: color-mix(in srgb, var(--accent) 7%, var(--bg));
+    color: var(--t1);
+  }
+
+  .toast .toast-text {
+    flex: 1;
+    min-width: 0;
+    word-break: break-word;
+  }
+
+  /* Quota Gauge Strip */
+  .quota-card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .quota-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 2px;
+  }
+
+  .quota-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--t2);
+    letter-spacing: 0.01em;
+  }
+
+  .quota-header-right {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .guard-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    height: 20px;
+    padding: 0 7px;
+    border-radius: 99px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--t2);
+    font-size: 10.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 120ms ease;
+  }
+
+  .guard-chip:hover {
+    border-color: var(--line-strong);
+    color: var(--t1);
+  }
+
+  .guard-chip.on {
+    color: var(--t1);
+    border-color: color-mix(in srgb, var(--warning) 35%, var(--line));
+    background: color-mix(in srgb, var(--warning) 7%, var(--bg));
+  }
+
+  .guard-popover {
+    margin: 4px 0 2px;
+    padding: 8px 9px;
+    border-radius: 8px;
+    background: var(--raised);
+    border: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .quota-row {
+    display: grid;
+    grid-template-columns: minmax(58px, 68px) 1fr auto;
+    align-items: center;
+    gap: 8px;
+    height: 25px;
+    padding: 0 2px;
+  }
+
+  .quota-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--t1);
+    min-width: 0;
+  }
+
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 99px;
+    flex-shrink: 0;
+    background: var(--t3);
+  }
+
+  .dot.success { background: var(--success); }
+  .dot.warning { background: var(--warning); }
+  .dot.danger { background: var(--danger); }
+  .dot.accent { background: var(--accent); }
+
+  .quota-track {
+    position: relative;
+    height: 4px;
+    border-radius: 99px;
+    background: color-mix(in srgb, var(--fg) 9%, var(--bg));
+    overflow: visible;
+  }
+
+  .quota-fill {
+    height: 100%;
+    border-radius: 99px;
+    background: var(--success);
+    transition: width 220ms ease;
+  }
+
+  .quota-fill.warning { background: var(--warning); }
+  .quota-fill.danger { background: var(--danger); }
+  .quota-fill.accent { background: var(--accent); }
+  .quota-fill.unlimited {
+    width: 100%;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--success) 55%, transparent), color-mix(in srgb, var(--accent) 45%, transparent));
+  }
+
+  .quota-threshold-tick {
+    position: absolute;
+    top: -3px;
+    bottom: -3px;
+    width: 1.5px;
+    background: color-mix(in srgb, var(--danger) 72%, var(--bg));
+    border-radius: 1px;
+    pointer-events: none;
+  }
+
+  .quota-val {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 10.5px;
+    color: var(--t2);
+    text-align: right;
+    white-space: nowrap;
+    min-width: 64px;
+  }
+
+  .quota-val.success { color: var(--success); }
+  .quota-val.warning { color: var(--warning); }
+  .quota-val.danger { color: var(--danger); font-weight: 600; }
+
+  .quota-alert-line {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    margin-top: 3px;
+    padding: 5px 8px;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--warning) 8%, var(--bg));
+    border: 1px solid color-mix(in srgb, var(--warning) 24%, var(--bg));
+    color: color-mix(in srgb, var(--warning) 88%, var(--fg));
+    font-size: 11px;
+    line-height: 1.35;
+  }
+
+  .quota-more-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 2px;
+    padding: 3px 2px 1px;
+    border: none;
+    background: transparent;
+    color: var(--t3);
+    font-size: 10.5px;
+    cursor: pointer;
+    align-self: flex-start;
+    transition: color 120ms ease;
+  }
+
+  .quota-more-btn:hover {
+    color: var(--t2);
+  }
+
+  .quota-details {
+    margin-top: 4px;
+    padding-top: 6px;
+    border-top: 1px dashed var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .quota-detail-group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .quota-detail-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--t2);
+    font-weight: 500;
+  }
+
+  .quota-detail-win {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 10.5px;
+    color: var(--t3);
+    padding-left: 8px;
+  }
+
+  /* Segmented Control */
+  .segmented {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 2px;
+    padding: 3px;
+    border-radius: 9px;
+    background: var(--raised);
+    border: 1px solid var(--line);
+  }
+
+  .seg-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 27px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--t2);
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 140ms ease;
+    white-space: nowrap;
+    padding: 0 4px;
+  }
+
+  .seg-btn:hover {
+    color: var(--t1);
+  }
+
+  .seg-btn.active {
+    background: var(--bg);
+    color: var(--t1);
+    font-weight: 600;
+    box-shadow: 0 1px 2px color-mix(in srgb, #000 10%, transparent), 0 0 0 1px var(--line);
+  }
+
+  .seg-count {
+    font-size: 10px;
+    font-family: var(--font-mono);
+    color: var(--t3);
+    font-weight: 500;
+  }
+
+  /* Active banners (override / reset-boost) */
+  .state-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    font-size: 11.5px;
+    line-height: 1.35;
+  }
+
+  .state-banner.lock {
+    background: color-mix(in srgb, var(--warning) 9%, var(--bg));
+    border: 1px solid color-mix(in srgb, var(--warning) 28%, var(--bg));
+  }
+
+  .state-banner.boost {
+    background: color-mix(in srgb, var(--accent) 9%, var(--bg));
+    border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--bg));
+  }
+
+  .state-banner .sb-main {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .state-banner.lock .sb-icon { color: var(--warning); margin-top: 1px; }
+  .state-banner.boost .sb-icon { color: var(--accent); margin-top: 1px; }
+
+  .state-banner .sb-title {
+    font-weight: 600;
+    color: var(--t1);
+  }
+
+  .state-banner .sb-sub {
+    font-size: 10.5px;
+    color: var(--t2);
+  }
+
+  /* Section header */
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 0 2px;
+  }
+
+  .section-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--t2);
+  }
+
+  .section-count {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--t3);
+    font-weight: 500;
+  }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 10px;
+    border-radius: var(--radius-ctrl);
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--t1);
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 120ms ease, border-color 120ms ease, opacity 120ms ease;
+  }
+
+  .btn:hover {
+    background: var(--card-hover);
+    border-color: var(--line-strong);
+  }
+
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .btn.primary {
+    background: var(--fg);
+    color: var(--bg);
+    border-color: transparent;
+    font-weight: 600;
+  }
+
+  .btn.primary:hover {
+    opacity: 0.88;
+  }
+
+  .btn.accent {
+    background: var(--accent);
+    color: #fff;
+    border-color: transparent;
+    font-weight: 600;
+  }
+
+  .btn.accent:hover {
+    opacity: 0.9;
+  }
+
+  .btn.ghost {
+    border-color: transparent;
+    background: transparent;
+    color: var(--t2);
+  }
+
+  .btn.ghost:hover {
+    background: var(--card-hover);
+    color: var(--t1);
+  }
+
+  .btn.danger-text {
+    border-color: transparent;
+    background: transparent;
+    color: var(--danger);
+    padding: 0 6px;
+  }
+
+  .btn.danger-text:hover {
+    background: color-mix(in srgb, var(--danger) 10%, var(--bg));
+  }
+
+  .btn.sm {
+    height: 23px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+
+  .btn.xs {
+    height: 21px;
+    padding: 0 7px;
+    font-size: 10.5px;
+    border-radius: 5px;
+  }
+
+  /* Profile Cards */
+  .list-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .profile-card {
+    position: relative;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    padding: 9px 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    transition: background 120ms ease, border-color 120ms ease;
+  }
+
+  .profile-card:hover {
+    background: var(--card-hover);
+    border-color: var(--line-strong);
+  }
+
+  .profile-card.is-locked {
+    border-color: color-mix(in srgb, var(--warning) 45%, var(--bg));
+    background: color-mix(in srgb, var(--warning) 4%, var(--bg));
+  }
+
+  .profile-card.is-boosted {
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--bg));
+    background: color-mix(in srgb, var(--accent) 4%, var(--bg));
+  }
+
+  .profile-card.is-default {
+    border-color: color-mix(in srgb, var(--fg) 16%, var(--bg));
+  }
+
+  .pc-row1 {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .pc-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .pc-icon {
+    color: var(--t2);
+  }
+
+  .profile-card.is-default .pc-icon { color: var(--t1); }
+  .profile-card.is-locked .pc-icon { color: var(--warning); }
+  .profile-card.is-boosted .pc-icon { color: var(--accent); }
+
+  .pc-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--t1);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .pc-id {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--t3);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .status-badge {
+    display: inline-flex;
+    align-items: center;
+    height: 16px;
+    padding: 0 5px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 600;
+    white-space: nowrap;
+    flex-shrink: 0;
+    background: var(--raised);
+    color: var(--t2);
+    border: 1px solid var(--line);
+  }
+
+  .status-badge.default {
+    background: color-mix(in srgb, var(--fg) 8%, var(--bg));
+    color: var(--t1);
+    border-color: transparent;
+  }
+
+  .status-badge.lock {
+    background: color-mix(in srgb, var(--warning) 14%, var(--bg));
+    color: var(--warning);
+    border-color: transparent;
+  }
+
+  .status-badge.boost {
+    background: color-mix(in srgb, var(--accent) 14%, var(--bg));
+    color: var(--accent);
+    border-color: transparent;
+  }
+
+  .status-badge.blocked {
+    background: color-mix(in srgb, var(--danger) 12%, var(--bg));
+    color: var(--danger);
+    border-color: transparent;
+  }
+
+  .pc-quota {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 10.5px;
+    color: var(--t2);
+    flex-shrink: 0;
+    white-space: nowrap;
+    transition: opacity 120ms ease;
+  }
+
+  .pc-quota.success { color: var(--success); }
+  .pc-quota.warning { color: var(--warning); }
+  .pc-quota.danger { color: var(--danger); font-weight: 600; }
+
+  .pc-row2 {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--t2);
+    min-width: 0;
+    overflow: hidden;
+    padding-left: 20px;
+  }
+
+  .pc-tech {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pc-fallback {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-family: var(--font-sans);
+    font-size: 10.5px;
+    color: var(--t3);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .pc-row3 {
+    font-size: 11.5px;
+    color: var(--t2);
+    padding-left: 20px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Hover floating frosted glass action bar */
+  .hover-actions {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 7px;
+    background: var(--glass);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid var(--line-strong);
+    box-shadow: 0 2px 8px color-mix(in srgb, #000 10%, transparent);
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-1px);
+    transition: opacity 130ms ease, transform 130ms ease;
+    z-index: 5;
+  }
+
+  .profile-card:hover .hover-actions,
+  .profile-card:focus-within .hover-actions,
+  .rule-card:hover .hover-actions,
+  .rule-card:focus-within .hover-actions,
+  .runner-card:hover .hover-actions,
+  .runner-card:focus-within .hover-actions {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0);
+  }
+
+  .profile-card:hover .pc-quota,
+  .profile-card:focus-within .pc-quota {
+    opacity: 0;
+  }
+
+  /* Editor drawer / inline card */
+  .editor-card {
+    background: var(--bg);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-card);
+    padding: 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    box-shadow: 0 4px 16px color-mix(in srgb, #000 8%, transparent);
+  }
+
+  .editor-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--t1);
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .field-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+  }
+
+  .field label {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--t2);
+  }
+
+  .input, .select, .textarea {
+    width: 100%;
+    height: 29px;
+    padding: 0 8px;
+    border-radius: var(--radius-ctrl);
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--t1);
+    font-size: 12px;
+    outline: none;
+    transition: border-color 120ms ease, background 120ms ease;
+  }
+
+  .input:focus, .select:focus, .textarea:focus {
+    border-color: var(--accent);
+    background: var(--bg);
+  }
+
+  .textarea {
+    height: auto;
+    min-height: 54px;
+    padding: 6px 8px;
+    resize: vertical;
+    line-height: 1.4;
+  }
+
+  .editor-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--line);
+    margin-top: 2px;
+  }
+
+  .editor-footer-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+  }
+
+  /* Switch */
+  .switch-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--t1);
+  }
+
+  .switch {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    width: 30px;
+    height: 17px;
+    border-radius: 99px;
+    background: color-mix(in srgb, var(--fg) 18%, var(--bg));
+    border: none;
+    cursor: pointer;
+    padding: 2px;
+    flex-shrink: 0;
+    transition: background 140ms ease;
+  }
+
+  .switch.on {
+    background: var(--accent);
+  }
+
+  .switch-thumb {
+    width: 13px;
+    height: 13px;
+    border-radius: 99px;
+    background: #fff;
+    box-shadow: 0 1px 2px color-mix(in srgb, #000 22%, transparent);
+    transition: transform 140ms ease;
+  }
+
+  .switch.on .switch-thumb {
+    transform: translateX(13px);
+  }
+
+  /* Chips */
+  .chip-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    height: 23px;
+    padding: 0 8px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--t2);
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 120ms ease;
+  }
+
+  .chip:hover {
+    border-color: var(--line-strong);
+    color: var(--t1);
+  }
+
+  .chip.active {
+    background: color-mix(in srgb, var(--accent) 12%, var(--bg));
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--bg));
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  /* Accordion collapsible cards */
+  .accordion {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    overflow: hidden;
+  }
+
+  .accordion-trigger {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 11px;
+    border: none;
+    background: transparent;
+    color: var(--t1);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+    transition: background 120ms ease;
+  }
+
+  .accordion-trigger:hover {
+    background: var(--card-hover);
+  }
+
+  .acc-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .acc-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 10.5px;
+    font-weight: 400;
+    color: var(--t3);
+    flex-shrink: 0;
+  }
+
+  .accordion-body {
+    padding: 0 11px 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    border-top: 1px solid var(--line);
+    padding-top: 9px;
+  }
+
+  .sub-divider {
+    height: 1px;
+    background: var(--line);
+    margin: 2px 0;
+  }
+
+  .sub-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--t2);
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  /* Rule Card */
+  .rule-card {
+    position: relative;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    transition: background 120ms ease, border-color 120ms ease;
+  }
+
+  .rule-card:hover {
+    background: var(--card-hover);
+    border-color: var(--line-strong);
+  }
+
+  .rule-card.disabled {
+    opacity: 0.58;
+  }
+
+  .rule-row1 {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+  }
+
+  .rule-idx {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--t3);
+    width: 14px;
+    flex-shrink: 0;
+  }
+
+  .rule-name {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--t1);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+  }
+
+  .rule-target {
+    font-size: 10.5px;
+    color: var(--accent);
+    font-weight: 500;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .rule-pattern {
+    padding-left: 21px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--t2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tiny-tag {
+    display: inline-flex;
+    align-items: center;
+    height: 15px;
+    padding: 0 4px;
+    border-radius: 3px;
+    font-family: var(--font-sans);
+    font-size: 9.5px;
+    font-weight: 500;
+    background: var(--raised);
+    color: var(--t3);
+    border: 1px solid var(--line);
+    flex-shrink: 0;
+  }
+
+  /* Preview simulator */
+  .sim-card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    padding: 10px 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .sim-result {
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .sim-result.is-fallback {
+    border-color: color-mix(in srgb, var(--warning) 35%, var(--bg));
+    background: color-mix(in srgb, var(--warning) 6%, var(--bg));
+  }
+
+  .code-block {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    line-height: 1.45;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    color: var(--t1);
+    overflow-x: auto;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+
+  /* Runner card */
+  .runner-card {
+    position: relative;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    padding: 9px 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    transition: background 120ms ease, border-color 120ms ease;
+  }
+
+  .runner-card:hover {
+    background: var(--card-hover);
+    border-color: var(--line-strong);
+  }
+
+  .kv-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--t2);
+  }
+
+  .kv-path {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--t3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* History Stats Strip */
+  .stats-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 8px 9px;
+    border-radius: var(--radius-card);
+    background: var(--card);
+    border: 1px solid var(--line);
+  }
+
+  .stat-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 7px;
+    border-radius: 6px;
+    background: var(--raised);
+    border: 1px solid var(--line);
+    font-size: 11px;
+    color: var(--t1);
+  }
+
+  .stat-rate {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+  }
+
+  .stat-rate.success { color: var(--success); }
+  .stat-rate.warning { color: var(--warning); }
+  .stat-rate.danger { color: var(--danger); }
+
+  /* History entry card */
+  .hist-card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .hist-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .hist-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--t1);
+    line-height: 1.35;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .hist-time {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--t3);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .hist-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+    font-size: 10.5px;
+    color: var(--t2);
+  }
+
+  .src-badge {
+    display: inline-flex;
+    align-items: center;
+    height: 16px;
+    padding: 0 5px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 600;
+    background: var(--raised);
+    color: var(--t2);
+    border: 1px solid var(--line);
+  }
+
+  .src-badge.quota-fallback { background: color-mix(in srgb, var(--warning) 14%, var(--bg)); color: var(--warning); border-color: transparent; }
+  .src-badge.reset-boost { background: color-mix(in srgb, var(--accent) 14%, var(--bg)); color: var(--accent); border-color: transparent; }
+  .src-badge.rule { background: color-mix(in srgb, #8b5cf6 14%, var(--bg)); color: #8b5cf6; border-color: transparent; }
+  .src-badge.override { background: color-mix(in srgb, var(--danger) 12%, var(--bg)); color: var(--danger); border-color: transparent; }
+
+  .hist-note {
+    font-size: 11px;
+    color: var(--t2);
+    padding: 4px 7px;
+    border-radius: 5px;
+    background: var(--raised);
+    border-left: 2px solid var(--warning);
+  }
+
+  .hist-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-top: 2px;
+  }
+
+  .feedback-capsule {
+    display: inline-flex;
+    padding: 2px;
+    border-radius: 6px;
+    background: var(--raised);
+    border: 1px solid var(--line);
+    gap: 1px;
+  }
+
+  .fb-btn {
+    border: none;
+    background: transparent;
+    color: var(--t3);
+    font-size: 10.5px;
+    font-weight: 500;
+    padding: 2px 7px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 110ms ease;
+    white-space: nowrap;
+  }
+
+  .fb-btn:hover {
+    color: var(--t1);
+  }
+
+  .fb-btn.active-pass {
+    background: color-mix(in srgb, var(--success) 16%, var(--bg));
+    color: var(--success);
+    font-weight: 600;
+  }
+
+  .fb-btn.active-rework {
+    background: color-mix(in srgb, var(--warning) 16%, var(--bg));
+    color: var(--warning);
+    font-weight: 600;
+  }
+
+  .fb-btn.active-escalated {
+    background: color-mix(in srgb, var(--danger) 15%, var(--bg));
+    color: var(--danger);
+    font-weight: 600;
+  }
+
+  /* Empty state */
+  .empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 24px 16px;
+    border-radius: var(--radius-card);
+    border: 1px dashed var(--line);
+    color: var(--t2);
+    gap: 5px;
+  }
+
+  .empty-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--t1);
+  }
+
+  .empty-desc {
+    font-size: 11px;
+    color: var(--t3);
+    max-width: 260px;
+  }
+
+  .loading-wrap {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 40px 16px;
+    color: var(--t2);
+    font-size: 12px;
+  }
+
+  .spinner {
+    width: 14px;
+    height: 14px;
+    border-radius: 99px;
+    border: 2px solid var(--line-strong);
+    border-top-color: var(--accent);
+    animation: spin 0.7s linear infinite;
+  }
+</style>
+</head>
+<body>
+<div id="app" class="app">
+  <div class="loading-wrap"><span class="spinner"></span><span>正在加载子任务路由配置...</span></div>
+</div>
+
+<script type="module">
+const GLOBAL_PROJECT_ID = '__global__';
+const CUSTOM_MODEL_SENTINEL = '__custom_model__';
+const DEFAULT_EFFORT_SENTINEL = '__default_effort__';
+const AUTO_PROFILE_SENTINEL = '__auto_profile__';
+const NO_FALLBACK_SENTINEL = '__none__';
+
+const DEFAULT_EFFORT_OPTIONS = [
+  { value: DEFAULT_EFFORT_SENTINEL, label: '默认（不指定）' },
+  { value: 'low', label: 'low（轻量）' },
+  { value: 'medium', label: 'medium（均衡）' },
+  { value: 'high', label: 'high（深度）' },
+  { value: 'xhigh', label: 'xhigh（超深度）' },
+  { value: 'max', label: 'max（极限）' }
+];
+
+const REDLINE_PRESETS = [5, 10, 15, 20, 30];
+
+const ICON_PATHS = {
+  folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+  edit: '<path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/>',
+  star: '<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/>',
+  zap: '<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>',
+  flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/>',
+  shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+  'corner-down-right': '<polyline points="15 10 20 15 15 20"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/>',
+  funnel: '<polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>',
+  terminal: '<polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/>',
+  activity: '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',
+  close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
+  wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+  layers: '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
+  eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
+  gem: '<path d="M6 3h12l4 6-10 13L2 9Z"/><path d="M11 3 8 9l4 13 4-13-3-6"/><path d="M2 9h20"/>',
+  sparkles: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>',
+  'chevron-down': '<path d="m6 9 6 6 6-6"/>',
+  'chevron-up': '<path d="m18 15-6-6-6 6"/>',
+  'chevron-right': '<path d="m9 18 6-6-6-6"/>',
+  alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  play: '<polygon points="6 3 20 12 6 21 6 3"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  gauge: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
+  copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>'
+};
+
+function icon(name, size = 14) {
+  const path = ICON_PATHS[name] || ICON_PATHS.sparkles;
+  return `<span class="icon" aria-hidden="true"><svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${path}</svg></span>`;
+}
+
+function profileIconName(id) {
+  if (id === 'default') return 'wrench';
+  if (id === 'pro-free') return 'layers';
+  if (id === 'review') return 'eye';
+  if (id === 'fast') return 'zap';
+  if (id === 'deep') return 'gem';
+  return 'sparkles';
+}
+
+function esc(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function cleanPayload(obj) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return obj;
+  const out = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v === undefined) continue;
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      out[k] = cleanPayload(v);
+    } else if (Array.isArray(v)) {
+      out[k] = v.map((item) => (item && typeof item === 'object' ? cleanPayload(item) : item));
+    } else {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+async function rpc(method, input) {
+  if (input === undefined) {
+    return window.orca.plugin.request(method);
+  }
+  return window.orca.plugin.request(method, cleanPayload(input));
+}
+
+function formatLocalDate(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function formatLocalDateTime(epochMs) {
+  const d = new Date(epochMs);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${y}-${m}-${day} ${hh}:${mm}`;
+}
+
+function formatShortTime(epochMs) {
+  if (!epochMs || !Number.isFinite(epochMs)) return '';
+  const d = new Date(epochMs);
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  const now = new Date();
+  const sameDay =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  if (sameDay) return `${hh}:${mm}`;
+  const diffDays = Math.ceil((epochMs - Date.now()) / 86400000);
+  if (diffDays > 0 && diffDays <= 14) return `${diffDays}天后`;
+  return `${d.getMonth() + 1}/${d.getDate()}`;
+}
+
+function formatRelativeTime(epochMs) {
+  const diffSec = Math.max(0, Math.floor((Date.now() - epochMs) / 1000));
+  if (diffSec < 60) return '刚刚';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}分钟前`;
+  const diffHour = Math.floor(diffMin / 60);
+  if (diffHour < 24) return `${diffHour}小时前`;
+  const diffDay = Math.floor(diffHour / 24);
+  if (diffDay < 30) return `${diffDay}天前`;
+  return formatShortTime(epochMs);
+}
+
+function formatRemainingDuration(expiresAt, nowMs = Date.now()) {
+  const diffMin = Math.max(0, Math.ceil((expiresAt - nowMs) / 60000));
+  if (diffMin < 60) return `${diffMin}分`;
+  const hours = Math.floor(diffMin / 60);
+  const mins = diffMin % 60;
+  return mins > 0 ? `${hours}h${mins}m` : `${hours}h`;
+}
+
+function parseLocalDateTimeInput(input) {
+  const trimmed = String(input || '').trim();
+  const match = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{1,2}))?$/);
+  if (!match) return null;
+  const dt = new Date(
+    Number(match[1]),
+    Number(match[2]) - 1,
+    Number(match[3]),
+    match[4] !== undefined ? Number(match[4]) : 23,
+    match[5] !== undefined ? Number(match[5]) : 59,
+    0,
+    0
+  );
+  return Number.isNaN(dt.getTime()) ? null : dt.getTime();
+}
+
+function endOfTodayEpochMs() {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 0).getTime();
+}
+
+function isOverrideActive(override, now = new Date()) {
+  if (!override || !override.enabled || !override.profileId) return false;
+  if (override.mode === 'once' || override.mode === 'locked') return true;
+  if (!override.expiresAt) return false;
+  return formatLocalDate(now) <= override.expiresAt;
+}
+
+function isResetBoostActive(resetBoost, now = new Date()) {
+  if (!resetBoost || !resetBoost.enabled || !resetBoost.profileId) return false;
+  if (typeof resetBoost.expiresAt !== 'number' || !Number.isFinite(resetBoost.expiresAt)) return false;
+  return now.getTime() < resetBoost.expiresAt;
+}
+
+function matchQuotaForProfile(quotas, profile) {
+  if (!quotas || !quotas.length || !profile) return null;
+  if (profile.runnerId === 'antigravity') {
+    const group = /claude|gpt/i.test(profile.model || '') ? 'third-party' : 'gemini';
+    return (
+      quotas.find((q) => q.provider === 'antigravity' && q.modelGroup === group) ||
+      quotas.find((q) => q.provider === 'antigravity' && q.modelGroup === 'all') ||
+      null
+    );
+  }
+  const matches = quotas.filter((q) => q.provider === profile.runnerId);
+  return matches.find((q) => q.modelGroup === 'all') || matches[0] || null;
+}
+
+function quotaKey(q) {
+  return `${q.provider}::${q.modelGroup}`;
+}
+
+function formatQuotaShortName(q) {
+  if (q.provider === 'antigravity' && q.modelGroup === 'gemini') return 'Gemini';
+  if (q.provider === 'antigravity' && q.modelGroup === 'third-party') return 'Claude';
+  if (q.provider === 'codex') return 'Codex';
+  return String(q.label || q.provider)
+    .replace(/\s*\(.*?\)\s*/g, '')
+    .replace(/\s*免费\s*CLI\s*/gi, '')
+    .trim() || q.provider;
+}
+
+function getEffectiveView(cfg, projectId) {
+  if (!projectId || projectId === GLOBAL_PROJECT_ID) {
+    return {
+      isGlobal: true,
+      inheritingGlobal: false,
+      effective: cfg.global,
+      editableProjectId: GLOBAL_PROJECT_ID
+    };
+  }
+  const stored = cfg.projects && cfg.projects[projectId];
+  if (!stored || stored.inheritGlobal) {
+    return {
+      isGlobal: false,
+      inheritingGlobal: true,
+      effective: cfg.global,
+      editableProjectId: GLOBAL_PROJECT_ID
+    };
+  }
+  return {
+    isGlobal: false,
+    inheritingGlobal: false,
+    effective: stored,
+    editableProjectId: projectId
+  };
+}
+
+function getSelectedProjectMeta(projects, projectId) {
+  if (projectId === GLOBAL_PROJECT_ID) {
+    return { id: GLOBAL_PROJECT_ID, name: '全局默认', path: '' };
+  }
+  const found = projects.find((p) => p.id === projectId);
+  return found ? { id: found.id, name: found.name, path: found.path } : { id: projectId, name: projectId, path: '' };
+}
+
+function getQuotaGuard(effective) {
+  const g = effective.quotaGuard;
+  if (!g) {
+    return { enabled: true, minRemainingPercent: 10, defaultFallbackProfileId: 'pro-free' };
+  }
+  return {
+    enabled: Boolean(g.enabled),
+    minRemainingPercent: typeof g.minRemainingPercent === 'number' ? g.minRemainingPercent : 10,
+    defaultFallbackProfileId: g.defaultFallbackProfileId || ''
+  };
+}
+
+function isProfileBlockedByGuard(quotas, profile, guard) {
+  if (!guard || !guard.enabled || !quotas || !quotas.length) return { blocked: false };
+  const q = matchQuotaForProfile(quotas, profile);
+  if (q && q.status === 'ok' && typeof q.effectiveRemainingPercent === 'number' && q.effectiveRemainingPercent <= guard.minRemainingPercent) {
+    return { blocked: true, remainingPercent: q.effectiveRemainingPercent, threshold: guard.minRemainingPercent, label: q.label };
+  }
+  return { blocked: false };
+}
+
+function resolveFallbackName(effective, profile, guard, quotas) {
+  const visited = new Set([profile.id]);
+  let cur = profile;
+  while (true) {
+    const nextId = cur.fallbackProfileId || (guard && guard.defaultFallbackProfileId) || '';
+    const next = effective.profiles.find((p) => p.id === nextId && !visited.has(p.id));
+    if (!next) break;
+    visited.add(next.id);
+    if (!isProfileBlockedByGuard(quotas, next, guard).blocked) return next.name;
+    cur = next;
+  }
+  const alt = effective.profiles.find((p) => !visited.has(p.id) && !isProfileBlockedByGuard(quotas, p, guard).blocked);
+  return alt ? alt.name : null;
+}
+
+function getRunnerOptions(cfg, agents) {
+  const opts = [];
+  const seen = new Set();
+  for (const r of cfg.runners || []) {
+    opts.push({ value: r.id, label: `${r.name} [自定义 CLI]` });
+    seen.add(r.id);
+  }
+  for (const ag of agents || []) {
+    if (!seen.has(ag.agent)) {
+      opts.push({ value: ag.agent, label: `${ag.agent} [Orca 内置]` });
+      seen.add(ag.agent);
+    }
+  }
+  for (const builtin of ['codex', 'antigravity', 'claude', 'cursor', 'copilot', 'opencode']) {
+    if (!seen.has(builtin)) {
+      opts.push({ value: builtin, label: `${builtin} [Orca 内置]` });
+      seen.add(builtin);
+    }
+  }
+  return opts;
+}
+
+function getModelOptions(cfg, agents, runnerId) {
+  const custom = (cfg.runners || []).find((r) => r.id === runnerId);
+  const opts = [];
+  if (custom) {
+    for (const m of custom.knownModels || []) opts.push({ value: m, label: m });
+  } else {
+    const ag = (agents || []).find((a) => a.agent === runnerId);
+    if (ag) {
+      for (const m of ag.models || []) {
+        opts.push({ value: m.id, label: m.isDefault ? `${m.label} (${m.id}) · 默认` : `${m.label} (${m.id})` });
+      }
+    }
+  }
+  opts.push({ value: CUSTOM_MODEL_SENTINEL, label: '自定义模型 ID…' });
+  return opts;
+}
+
+function getEffortOptions(agents, runnerId, modelId) {
+  const ag = (agents || []).find((a) => a.agent === runnerId);
+  const model = ag && (ag.models || []).find((m) => m.id === modelId);
+  if (model && model.efforts && model.efforts.length > 0) {
+    return [
+      { value: DEFAULT_EFFORT_SENTINEL, label: '默认（不指定）' },
+      ...model.efforts.map((e) => ({ value: e.value, label: `${e.value} · ${e.label}` }))
+    ];
+  }
+  return DEFAULT_EFFORT_OPTIONS;
+}
+
+function computeFeedbackSummaries(history) {
+  const map = new Map();
+  for (const item of history || []) {
+    if (!item.feedback) continue;
+    let b = map.get(item.matchedProfileId);
+    if (!b) {
+      b = { profileId: item.matchedProfileId, profileName: item.matchedProfileName, total: 0, pass: 0 };
+      map.set(item.matchedProfileId, b);
+    }
+    b.total += 1;
+    if (item.feedback.grade === 'pass') b.pass += 1;
+  }
+  return Array.from(map.values())
+    .map((b) => ({ ...b, passRate: b.total > 0 ? Math.round((b.pass / b.total) * 100) : 0 }))
+    .sort((a, b) => b.total - a.total || b.passRate - a.passRate);
+}
+
+function formatSourceLabel(src) {
+  const labels = {
+    override: '锁定',
+    rule: '硬规则',
+    'reset-boost': '清仓优先',
+    'quota-fallback': '用量兜底',
+    profile: '指定档位',
+    default: '默认',
+    fallback: '回落'
+  };
+  return labels[src] || src;
+}
+
+// Application state
+const state = {
+  loading: true,
+  refreshingAll: false,
+  quotasRefreshing: false,
+  error: null,
+  notice: null,
+  noticeTimer: null,
+  tab: 'profiles',
+  projectMenuOpen: false,
+  quotaDetailsOpen: false,
+  guardPopoverOpen: false,
+  guardAccordionOpen: false,
+  boostAccordionOpen: false,
+
+  config: null,
+  agents: [],
+  projects: [],
+  selectedProjectId: GLOBAL_PROJECT_ID,
+  history: [],
+  integration: null,
+  quotas: [],
+
+  profileDraft: null,
+  profileCustomModel: false,
+  ruleDraft: null,
+  runnerDraft: null,
+
+  boostProfileId: '',
+  boostScope: 'free-only',
+  boostUntilText: formatLocalDateTime(Date.now() + 4 * 3600 * 1000),
+  lockProfileId: '',
+  lockMode: 'today',
+  lockDate: formatLocalDate(new Date()),
+
+  simTitle: '',
+  simSpec: '',
+  simProfile: AUTO_PROFILE_SENTINEL,
+  simResult: null
+};
+
+function showNotice(text) {
+  state.notice = text;
+  if (state.noticeTimer) clearTimeout(state.noticeTimer);
+  state.noticeTimer = setTimeout(() => {
+    state.notice = null;
+    render();
+  }, 3200);
+}
+
+function showError(err) {
+  state.error = err instanceof Error ? err.message : String(err);
+}
+
+async function runAction(fn, noticeText) {
+  state.error = null;
+  try {
+    await fn();
+    if (noticeText) showNotice(noticeText);
+  } catch (err) {
+    showError(err);
+  }
+  render();
+}
+
+async function refreshBootstrap(refreshModels = false, preserveSelected = false) {
+  const prev = state.selectedProjectId;
+  if (!state.config) state.loading = true;
+  else state.refreshingAll = true;
+  state.error = null;
+  render();
+  try {
+    const res = await rpc('router.bootstrap', { refreshModels: Boolean(refreshModels) });
+    state.config = res.config;
+    state.agents = res.agents || [];
+    state.projects = res.projects || [];
+    if (!preserveSelected) {
+      state.selectedProjectId = res.activeProjectId || GLOBAL_PROJECT_ID;
+    } else if (prev !== GLOBAL_PROJECT_ID && !state.projects.some((p) => p.id === prev)) {
+      state.selectedProjectId = res.activeProjectId || GLOBAL_PROJECT_ID;
+    }
+    state.history = res.history || [];
+    state.integration = res.integration || null;
+    state.quotas = res.quotas || [];
+  } catch (err) {
+    showError(err);
+  } finally {
+    state.loading = false;
+    state.refreshingAll = false;
+    render();
+  }
+}
+
+async function refreshQuotasOnly() {
+  state.quotasRefreshing = true;
+  state.error = null;
+  render();
+  try {
+    const res = await rpc('router.getQuotas');
+    state.quotas = res.quotas || [];
+  } catch (err) {
+    showError(err);
+  } finally {
+    state.quotasRefreshing = false;
+    render();
+  }
+}
+
+// ---------- Render sections ----------
+
+function renderTopBar(view, projectMeta) {
+  const projectOptionsHtml = [
+    `<button class="project-option ${state.selectedProjectId === GLOBAL_PROJECT_ID ? 'active' : ''}" data-action="select-project" data-project-id="${esc(GLOBAL_PROJECT_ID)}">
+      ${icon('layers', 13)}
+      <span class="truncate">全局默认</span>
+      <span class="opt-sub">默认</span>
+    </button>`,
+    ...state.projects.map((p) => {
+      const indep = Boolean(state.config.projects[p.id] && !state.config.projects[p.id].inheritGlobal);
+      return `<button class="project-option ${state.selectedProjectId === p.id ? 'active' : ''}" data-action="select-project" data-project-id="${esc(p.id)}">
+        ${icon('folder', 13)}
+        <span class="truncate">${esc(p.name)}</span>
+        <span class="opt-sub ${indep ? 'indep' : ''}">${indep ? '独立' : '全局'}</span>
+      </button>`;
+    })
+  ].join('');
+
+  return `
+    <div class="topbar">
+      <div class="project-picker">
+        <button class="project-trigger" data-action="toggle-project-menu" title="切换当前项目">
+          ${icon(view.isGlobal ? 'layers' : 'folder', 14)}
+          <span class="proj-label">${esc(projectMeta.name)}</span>
+          <span class="chev">${icon('chevron-down', 13)}</span>
+        </button>
+        ${state.projectMenuOpen ? `<div class="project-menu">${projectOptionsHtml}</div>` : ''}
+      </div>
+      <div class="topbar-right">
+        ${!view.isGlobal ? `
+          <button class="mode-pill" data-action="toggle-project-mode" title="${view.inheritingGlobal ? '点击切换为项目独立配置' : '点击切回继承全局配置'}">
+            <span class="${view.inheritingGlobal ? 'active' : ''}">全局</span>
+            <span class="${!view.inheritingGlobal ? 'active indep' : ''}">独立</span>
+          </button>
+        ` : ''}
+        <button class="icon-btn bordered ${state.refreshingAll ? 'spinning' : ''}" data-action="refresh-all" title="刷新项目、模型与余量">
+          ${icon('refresh', 13)}
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+function renderToasts() {
+  let html = '';
+  if (state.error) {
+    html += `<div class="toast error">
+      ${icon('alert', 13)}
+      <span class="toast-text">${esc(state.error)}</span>
+      <button class="icon-btn sm" data-action="dismiss-error" title="关闭">${icon('close', 12)}</button>
+    </div>`;
+  }
+  if (state.notice) {
+    html += `<div class="toast notice">
+      ${icon('check', 13)}
+      <span class="toast-text">${esc(state.notice)}</span>
+      <button class="icon-btn sm" data-action="dismiss-notice" title="关闭">${icon('close', 12)}</button>
+    </div>`;
+  }
+  return html;
+}
+
+function renderQuotaStrip(view, effective) {
+  if (!state.quotas.length) return '';
+  const guard = getQuotaGuard(effective);
+  const usedKeys = new Set();
+  const warnings = [];
+
+  for (const p of effective.profiles) {
+    const q = matchQuotaForProfile(state.quotas, p);
+    if (q) usedKeys.add(quotaKey(q));
+    const blk = isProfileBlockedByGuard(state.quotas, p, guard);
+    if (blk.blocked) {
+      const targetName = resolveFallbackName(effective, p, guard, state.quotas);
+      warnings.push(
+        targetName
+          ? `「${p.name}」${blk.remainingPercent <= 0 ? '已耗尽' : `剩 ${blk.remainingPercent}%`}，将自动迁移至「${targetName}」`
+          : `「${p.name}」${blk.remainingPercent <= 0 ? '已耗尽' : `剩 ${blk.remainingPercent}%`}，且无可用迁移档位`
+      );
+    }
+  }
+
+  const activeQuotas = state.quotas.filter((q) => usedKeys.has(quotaKey(q)));
+  const unusedQuotas = state.quotas.filter((q) => !usedKeys.has(quotaKey(q)));
+
+  const rowsHtml = activeQuotas.map((q) => {
+    const shortName = formatQuotaShortName(q);
+    if (q.status === 'unlimited') {
+      return `
+        <div class="quota-row">
+          <div class="quota-name"><span class="dot success"></span><span class="truncate">${esc(shortName)}</span></div>
+          <div class="quota-track"><div class="quota-fill unlimited"></div></div>
+          <div class="quota-val success">免费</div>
+        </div>
+      `;
+    }
+    if (q.status !== 'ok' || typeof q.effectiveRemainingPercent !== 'number') {
+      return `
+        <div class="quota-row">
+          <div class="quota-name"><span class="dot"></span><span class="truncate">${esc(shortName)}</span></div>
+          <div class="quota-track"><div class="quota-fill" style="width:0%"></div></div>
+          <div class="quota-val">--</div>
+        </div>
+      `;
+    }
+    const pct = q.effectiveRemainingPercent;
+    const tone = pct <= 0 ? 'danger' : (guard.enabled && pct <= guard.minRemainingPercent) || pct <= 15 ? 'warning' : 'success';
+    const resetStr = q.nearestResetsAt ? ` · ${formatShortTime(q.nearestResetsAt)}` : '';
+    const tickHtml = guard.enabled
+      ? `<span class="quota-threshold-tick" style="left:${Math.max(2, Math.min(90, guard.minRemainingPercent))}%" title="保底红线 ${guard.minRemainingPercent}%"></span>`
+      : '';
+    return `
+      <div class="quota-row">
+        <div class="quota-name"><span class="dot ${tone}"></span><span class="truncate">${esc(shortName)}</span></div>
+        <div class="quota-track">
+          <div class="quota-fill ${tone}" style="width:${Math.max(0, Math.min(100, pct))}%"></div>
+          ${tickHtml}
+        </div>
+        <div class="quota-val ${tone}">${pct}%${esc(resetStr)}</div>
+      </div>
+    `;
+  }).join('');
+
+  const detailsHtml = state.quotaDetailsOpen ? `
+    <div class="quota-details">
+      ${state.quotas.map((q) => {
+        const isUnused = !usedKeys.has(quotaKey(q));
+        const headVal = q.status === 'unlimited' ? '无限免费' : (typeof q.effectiveRemainingPercent === 'number' ? `余量 ${q.effectiveRemainingPercent}%` : '暂不可用');
+        const wins = (q.windows || []).map((w) => {
+          const r = w.resetsAt ? `重置 ${formatShortTime(w.resetsAt)}` : (w.resetDescription || '');
+          return `<div class="quota-detail-win">
+            <span>${esc(w.label)}</span>
+            <span class="mono">${w.remainingPercent}%${r ? ` · ${esc(r)}` : ''}</span>
+          </div>`;
+        }).join('');
+        return `<div class="quota-detail-group">
+          <div class="quota-detail-head">
+            <span>${esc(q.label)}${isUnused ? ' <span class="tiny-tag">未绑定</span>' : ''}</span>
+            <span class="mono">${esc(headVal)}</span>
+          </div>
+          ${wins}
+        </div>`;
+      }).join('')}
+    </div>
+  ` : '';
+
+  const guardPopoverHtml = state.guardPopoverOpen ? `
+    <div class="guard-popover">
+      <div class="switch-row">
+        <span style="font-weight:600;font-size:11.5px;">启用用量兜底红线</span>
+        <button class="switch ${guard.enabled ? 'on' : ''}" data-action="toggle-guard-enabled" role="switch" aria-checked="${guard.enabled}">
+          <span class="switch-thumb"></span>
+        </button>
+      </div>
+      <div class="chip-group">
+        ${REDLINE_PRESETS.map((val) => `
+          <button class="chip ${guard.minRemainingPercent === val ? 'active' : ''}" data-action="set-guard-threshold" data-threshold="${val}">${val}%</button>
+        `).join('')}
+      </div>
+      <div class="field">
+        <label>全局默认兜底档位</label>
+        <select class="select" data-change="set-guard-default-fallback">
+          <option value="${esc(NO_FALLBACK_SENTINEL)}">无（按可用顺序自动回落）</option>
+          ${effective.profiles.map((p) => `<option value="${esc(p.id)}" ${guard.defaultFallbackProfileId === p.id ? 'selected' : ''}>${esc(p.name)} (${esc(p.id)})</option>`).join('')}
+        </select>
+      </div>
+    </div>
+  ` : '';
+
+  return `
+    <div class="quota-card">
+      <div class="quota-header">
+        <div class="quota-title">${icon('gauge', 13)}<span>模型余量</span></div>
+        <div class="quota-header-right">
+          <button class="guard-chip ${guard.enabled ? 'on' : ''}" data-action="toggle-guard-popover" title="快速调节用量兜底红线">
+            ${icon('shield', 11)}
+            <span>${guard.enabled ? `保底 ${guard.minRemainingPercent}%` : '保底已关'}</span>
+          </button>
+          <button class="icon-btn sm ${state.quotasRefreshing ? 'spinning' : ''}" data-action="refresh-quotas" title="刷新模型余量">
+            ${icon('refresh', 12)}
+          </button>
+        </div>
+      </div>
+      ${guardPopoverHtml}
+      ${rowsHtml || '<div style="font-size:11px;color:var(--t3);padding:2px 0;">当前档位均未绑定限额池</div>'}
+      ${warnings.length > 0 ? `<div class="quota-alert-line">${icon('alert', 12)}<span>${esc(warnings[0])}${warnings.length > 1 ? `（另有 ${warnings.length - 1} 项）` : ''}</span></div>` : ''}
+      <button class="quota-more-btn" data-action="toggle-quota-details">
+        <span>${state.quotaDetailsOpen ? '收起明细' : `展开全部窗口${unusedQuotas.length ? `与 ${unusedQuotas.length} 个未用池` : ''}`}</span>
+        ${icon(state.quotaDetailsOpen ? 'chevron-up' : 'chevron-down', 11)}
+      </button>
+      ${detailsHtml}
+    </div>
+  `;
+}
+
+function renderSegmented() {
+  const histCount = state.history.length;
+  const items = [
+    { id: 'profiles', label: '档位', ic: 'layers' },
+    { id: 'rules', label: '规则', ic: 'funnel' },
+    { id: 'runners', label: '运行器', ic: 'terminal' },
+    { id: 'history', label: '记录', ic: 'activity', count: histCount }
+  ];
+  return `
+    <div class="segmented" role="tablist" aria-label="配置分页">
+      ${items.map((it) => `
+        <button class="seg-btn ${state.tab === it.id ? 'active' : ''}" role="tab" aria-selected="${state.tab === it.id}" data-action="switch-tab" data-tab="${it.id}">
+          ${icon(it.ic, 13)}
+          <span>${it.label}</span>
+          ${it.count ? `<span class="seg-count">${it.count}</span>` : ''}
+        </button>
+      `).join('')}
+    </div>
+  `;
+}
+
+function renderProfileEditor(effective) {
+  const d = state.profileDraft;
+  if (!d) return '';
+  const runnerOptions = getRunnerOptions(state.config, state.agents);
+  const modelOptions = getModelOptions(state.config, state.agents, d.runnerId);
+  const effortOptions = getEffortOptions(state.agents, d.runnerId, d.model);
+  const selectedModelVal = state.profileCustomModel
+    ? CUSTOM_MODEL_SENTINEL
+    : modelOptions.some((o) => o.value !== CUSTOM_MODEL_SENTINEL && o.value === d.model)
+      ? d.model
+      : CUSTOM_MODEL_SENTINEL;
+  const selectedEffortVal = d.effort || DEFAULT_EFFORT_SENTINEL;
+  const fallbackCandidates = effective.profiles.filter((p) => p.id !== d.editingPreviousId && p.id !== d.id);
+
+  return `
+    <div class="editor-card">
+      <div class="editor-head">
+        <span>${d.editingPreviousId ? `编辑档位 · ${esc(d.name || d.id)}` : '新建子任务档位'}</span>
+        <button class="icon-btn sm" data-action="cancel-profile" title="关闭">${icon('close', 13)}</button>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label>档位 ID</label>
+          <input class="input mono" data-draft="profile.id" value="${esc(d.id)}" placeholder="如 fast / deep" />
+        </div>
+        <div class="field">
+          <label>显示名称</label>
+          <input class="input" data-draft="profile.name" value="${esc(d.name)}" placeholder="如 付费甜点" />
+        </div>
+      </div>
+      <div class="field">
+        <label>场景说明</label>
+        <input class="input" data-draft="profile.description" value="${esc(d.description)}" placeholder="什么任务适合用这个档位" />
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label>运行器</label>
+          <select class="select" data-change="profile-runner">
+            ${runnerOptions.map((o) => `<option value="${esc(o.value)}" ${d.runnerId === o.value ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field">
+          <label>思考深度 (Effort)</label>
+          <select class="select" data-change="profile-effort">
+            ${effortOptions.map((o) => `<option value="${esc(o.value)}" ${selectedEffortVal === o.value ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label>模型</label>
+        <select class="select" data-change="profile-model-select">
+          ${modelOptions.map((o) => `<option value="${esc(o.value)}" ${selectedModelVal === o.value ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
+        </select>
+        ${(state.profileCustomModel || selectedModelVal === CUSTOM_MODEL_SENTINEL) ? `
+          <input class="input mono" style="margin-top:4px;" data-draft="profile.model" value="${esc(d.model)}" placeholder="输入自定义模型 ID" />
+        ` : ''}
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label>默认 Worktree</label>
+          <select class="select" data-change="profile-worktree">
+            <option value="inherit" ${(d.worktreePolicy || 'inherit') === 'inherit' ? 'selected' : ''}>继承默认</option>
+            <option value="current" ${d.worktreePolicy === 'current' ? 'selected' : ''}>当前工作区</option>
+            <option value="new-child" ${d.worktreePolicy === 'new-child' ? 'selected' : ''}>新建子工作树</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>余量不足自动迁移到</label>
+          <select class="select" data-change="profile-fallback">
+            <option value="${esc(NO_FALLBACK_SENTINEL)}">跟随全局兜底</option>
+            ${fallbackCandidates.map((p) => `<option value="${esc(p.id)}" ${d.fallbackProfileId === p.id ? 'selected' : ''}>${esc(p.name)} (${esc(p.id)})</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <div class="editor-footer">
+        ${d.editingPreviousId && effective.profiles.length > 1 ? `
+          <button class="btn danger-text sm" data-action="delete-profile" data-profile-id="${esc(d.editingPreviousId)}">
+            ${icon('trash', 12)}<span>删除档位</span>
+          </button>
+        ` : '<span></span>'}
+        <div class="editor-footer-right">
+          <button class="btn sm" data-action="cancel-profile">取消</button>
+          <button class="btn primary sm" data-action="save-profile">保存</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderProfilesTab(view, effective) {
+  const activeOverride = isOverrideActive(effective.override) ? effective.override : null;
+  const activeBoost = isResetBoostActive(effective.resetBoost) ? effective.resetBoost : null;
+  const guard = getQuotaGuard(effective);
+
+  const lockedProfile = activeOverride ? effective.profiles.find((p) => p.id === activeOverride.profileId) : null;
+  const boostedProfile = activeBoost ? effective.profiles.find((p) => p.id === activeBoost.profileId) : null;
+
+  let bannersHtml = '';
+  if (activeOverride) {
+    const modeText =
+      activeOverride.mode === 'once' ? '仅下一次' :
+      activeOverride.mode === 'today' ? `今日 (${activeOverride.expiresAt})` :
+      activeOverride.mode === 'until' ? `至 ${activeOverride.expiresAt}` : '长期锁定';
+    bannersHtml += `
+      <div class="state-banner lock">
+        <div class="sb-main">
+          <span class="sb-icon">${icon('flag', 13)}</span>
+          <div>
+            <div class="sb-title">已临时锁定：${esc(lockedProfile ? lockedProfile.name : activeOverride.profileId)}</div>
+            <div class="sb-sub">${esc(modeText)} · 覆盖默认与硬规则</div>
+          </div>
+        </div>
+        <button class="btn xs" data-action="clear-override">解除</button>
+      </div>
+    `;
+  }
+  if (activeBoost) {
+    bannersHtml += `
+      <div class="state-banner boost">
+        <div class="sb-main">
+          <span class="sb-icon">${icon('zap', 13)}</span>
+          <div>
+            <div class="sb-title">额度清仓中：${esc(boostedProfile ? boostedProfile.name : activeBoost.profileId)}</div>
+            <div class="sb-sub">剩 ${formatRemainingDuration(activeBoost.expiresAt)} · ${activeBoost.scope === 'all-non-rule' ? '全部非硬规则' : '仅接管免费/默认'}</div>
+          </div>
+        </div>
+        <button class="btn xs" data-action="clear-boost">关闭</button>
+      </div>
+    `;
+  }
+
+  const cardsHtml = effective.profiles.map((p) => {
+    const isDefault = p.id === effective.defaultProfileId;
+    const isLocked = Boolean(activeOverride && activeOverride.profileId === p.id);
+    const isBoosted = Boolean(activeBoost && activeBoost.profileId === p.id);
+    const q = matchQuotaForProfile(state.quotas, p);
+    const blk = isProfileBlockedByGuard(state.quotas, p, guard);
+
+    let badgeHtml = '';
+    if (isLocked) badgeHtml = '<span class="status-badge lock">已锁定</span>';
+    else if (isBoosted) badgeHtml = '<span class="status-badge boost">清仓中</span>';
+    else if (blk.blocked) badgeHtml = '<span class="status-badge blocked">已触红线</span>';
+    else if (isDefault) badgeHtml = '<span class="status-badge default">默认</span>';
+
+    let quotaHtml = '';
+    if (q) {
+      if (q.status === 'unlimited') {
+        quotaHtml = `<span class="pc-quota success"><span class="dot success"></span>免费</span>`;
+      } else if (q.status === 'ok' && typeof q.effectiveRemainingPercent === 'number') {
+        const pct = q.effectiveRemainingPercent;
+        const tone = pct <= 0 ? 'danger' : blk.blocked || pct <= 15 ? 'warning' : 'success';
+        quotaHtml = `<span class="pc-quota ${tone}"><span class="dot ${tone}"></span>${pct <= 0 ? '耗尽' : `${pct}%`}</span>`;
+      }
+    }
+
+    const techParts = [p.runnerId, p.model || '默认模型'];
+    if (p.effort) techParts.push(p.effort);
+    const fbTarget = p.fallbackProfileId ? effective.profiles.find((x) => x.id === p.fallbackProfileId) : null;
+
+    const cardCls = isLocked ? 'is-locked' : isBoosted ? 'is-boosted' : isDefault ? 'is-default' : '';
+
+    return `
+      <div class="profile-card ${cardCls}">
+        <div class="pc-row1">
+          <div class="pc-left">
+            <span class="pc-icon">${icon(profileIconName(p.id), 14)}</span>
+            <span class="pc-name">${esc(p.name)}</span>
+            <span class="pc-id">${esc(p.id)}</span>
+            ${badgeHtml}
+          </div>
+          ${quotaHtml}
+        </div>
+        <div class="pc-row2">
+          <span class="pc-tech">${esc(techParts.join(' · '))}</span>
+          ${fbTarget ? `<span class="pc-fallback">${icon('corner-down-right', 11)}<span>${esc(fbTarget.name)}</span></span>` : ''}
+        </div>
+        ${p.description ? `<div class="pc-row3" title="${esc(p.description)}">${esc(p.description)}</div>` : ''}
+        <div class="hover-actions">
+          <button class="icon-btn sm" data-action="edit-profile" data-profile-id="${esc(p.id)}" title="编辑档位">${icon('edit', 12)}</button>
+          ${!isDefault ? `<button class="icon-btn sm" data-action="set-default-profile" data-profile-id="${esc(p.id)}" title="设为默认">${icon('star', 12)}</button>` : ''}
+          <button class="icon-btn sm" data-action="quick-boost-profile" data-profile-id="${esc(p.id)}" title="按真实重置时间清仓">${icon('zap', 12)}</button>
+          <button class="icon-btn sm" data-action="quick-lock-profile" data-profile-id="${esc(p.id)}" title="今日临时锁定">${icon('flag', 12)}</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  // Accordion 1: Quota guard & migration
+  const guardAccHtml = `
+    <div class="accordion">
+      <button class="accordion-trigger" data-action="toggle-guard-acc">
+        <span class="acc-left">${icon('shield', 13)}<span>用量兜底与能力迁移</span></span>
+        <span class="acc-right">
+          <span>${guard.enabled ? `红线 ${guard.minRemainingPercent}%` : '已关闭'}</span>
+          ${icon(state.guardAccordionOpen ? 'chevron-up' : 'chevron-down', 12)}
+        </span>
+      </button>
+      ${state.guardAccordionOpen ? `
+        <div class="accordion-body">
+          <div class="switch-row">
+            <span>启用最大用量兜底</span>
+            <button class="switch ${guard.enabled ? 'on' : ''}" data-action="toggle-guard-enabled" role="switch" aria-checked="${guard.enabled}">
+              <span class="switch-thumb"></span>
+            </button>
+          </div>
+          <div class="field">
+            <label>保底红线（剩余额度 ≤ 此比例时自动迁移）</label>
+            <div class="chip-group">
+              ${REDLINE_PRESETS.map((val) => `
+                <button class="chip ${guard.minRemainingPercent === val ? 'active' : ''}" data-action="set-guard-threshold" data-threshold="${val}">${val}%</button>
+              `).join('')}
+            </div>
+          </div>
+          <div class="field">
+            <label>默认全局兜底档位</label>
+            <select class="select" data-change="set-guard-default-fallback">
+              <option value="${esc(NO_FALLBACK_SENTINEL)}">无（按可用顺序自动回落）</option>
+              ${effective.profiles.map((p) => `<option value="${esc(p.id)}" ${guard.defaultFallbackProfileId === p.id ? 'selected' : ''}>${esc(p.name)} (${esc(p.id)})</option>`).join('')}
+            </select>
+          </div>
+        </div>
+      ` : ''}
+    </div>
+  `;
+
+  // Accordion 2: Reset boost & Temp lock
+  const defaultPaidId = (effective.profiles.find((p) => !state.config.runners.some((r) => r.id === p.runnerId)) || effective.profiles[0] || {}).id || '';
+  const boostPid = state.boostProfileId && effective.profiles.some((p) => p.id === state.boostProfileId) ? state.boostProfileId : defaultPaidId;
+  const boostProf = effective.profiles.find((p) => p.id === boostPid);
+  const boostQuota = boostProf ? matchQuotaForProfile(state.quotas, boostProf) : null;
+  const realResetAt = boostQuota && boostQuota.nearestResetsAt && boostQuota.nearestResetsAt > Date.now() ? boostQuota.nearestResetsAt : null;
+  const lockPid = state.lockProfileId && effective.profiles.some((p) => p.id === state.lockProfileId) ? state.lockProfileId : effective.defaultProfileId;
+
+  const boostAccHtml = `
+    <div class="accordion">
+      <button class="accordion-trigger" data-action="toggle-boost-acc">
+        <span class="acc-left">${icon('zap', 13)}<span>额度清仓 & 临时锁定</span></span>
+        <span class="acc-right">
+          <span>${activeOverride ? '已锁定' : activeBoost ? '清仓中' : '未开启'}</span>
+          ${icon(state.boostAccordionOpen ? 'chevron-up' : 'chevron-down', 12)}
+        </span>
+      </button>
+      ${state.boostAccordionOpen ? `
+        <div class="accordion-body">
+          <div class="sub-label">${icon('zap', 12)}<span>额度清仓（重置模式）</span></div>
+          <div class="field-row">
+            <div class="field">
+              <label>目标档位</label>
+              <select class="select" data-change="boost-profile">
+                ${effective.profiles.map((p) => `<option value="${esc(p.id)}" ${boostPid === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="field">
+              <label>接管范围</label>
+              <select class="select" data-change="boost-scope">
+                <option value="free-only" ${state.boostScope === 'free-only' ? 'selected' : ''}>仅免费/默认</option>
+                <option value="all-non-rule" ${state.boostScope === 'all-non-rule' ? 'selected' : ''}>全部非硬规则</option>
+              </select>
+            </div>
+          </div>
+          <div class="chip-group">
+            ${realResetAt ? `<button class="chip active" data-action="apply-boost-preset" data-preset="real">按真实重置时间 (${formatShortTime(realResetAt)})</button>` : ''}
+            <button class="chip" data-action="apply-boost-preset" data-preset="2h">+2h</button>
+            <button class="chip" data-action="apply-boost-preset" data-preset="4h">+4h</button>
+            <button class="chip" data-action="apply-boost-preset" data-preset="8h">+8h</button>
+            <button class="chip" data-action="apply-boost-preset" data-preset="eod">今晚24点</button>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <input class="input mono" style="flex:1;" data-draft="boostUntilText" value="${esc(state.boostUntilText)}" placeholder="YYYY-MM-DD HH:mm" />
+            <button class="btn accent sm" data-action="apply-boost-custom">启用</button>
+          </div>
+
+          <div class="sub-divider"></div>
+
+          <div class="sub-label">${icon('flag', 12)}<span>临时锁定（最高优先级）</span></div>
+          <div class="field-row">
+            <div class="field">
+              <label>锁定档位</label>
+              <select class="select" data-change="lock-profile">
+                ${effective.profiles.map((p) => `<option value="${esc(p.id)}" ${lockPid === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="field">
+              <label>锁定方式</label>
+              <select class="select" data-change="lock-mode">
+                <option value="once" ${state.lockMode === 'once' ? 'selected' : ''}>仅下一次</option>
+                <option value="today" ${state.lockMode === 'today' ? 'selected' : ''}>仅今日</option>
+                <option value="until" ${state.lockMode === 'until' ? 'selected' : ''}>指定日期</option>
+                <option value="locked" ${state.lockMode === 'locked' ? 'selected' : ''}>长期锁定</option>
+              </select>
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;justify-content:flex-end;">
+            ${state.lockMode === 'until' ? `<input class="input mono" style="flex:1;" data-draft="lockDate" value="${esc(state.lockDate)}" placeholder="YYYY-MM-DD" />` : ''}
+            <button class="btn sm" data-action="apply-lock">应用锁定</button>
+          </div>
+        </div>
+      ` : ''}
+    </div>
+  `;
+
+  return `
+    ${bannersHtml}
+    ${state.profileDraft ? renderProfileEditor(effective) : ''}
+    <div class="section-head">
+      <div class="section-title"><span>档位配置</span><span class="section-count">${effective.profiles.length}</span></div>
+      <button class="btn sm" data-action="new-profile">${icon('plus', 12)}<span>新建</span></button>
+    </div>
+    <div class="list-stack">${cardsHtml}</div>
+    ${guardAccHtml}
+    ${boostAccHtml}
+  `;
+}
+
+function renderRuleEditor(effective) {
+  const d = state.ruleDraft;
+  if (!d) return '';
+  return `
+    <div class="editor-card">
+      <div class="editor-head">
+        <span>${effective.rules.some((r) => r.id === d.id) ? '编辑硬规则' : '新建硬规则'}</span>
+        <button class="icon-btn sm" data-action="cancel-rule" title="关闭">${icon('close', 13)}</button>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label>规则名称</label>
+          <input class="input" data-draft="rule.name" value="${esc(d.name)}" placeholder="如 迁移与安全兜底" />
+        </div>
+        <div class="field">
+          <label>命中目标档位</label>
+          <select class="select" data-change="rule-target">
+            ${effective.profiles.map((p) => `<option value="${esc(p.id)}" ${d.targetProfileId === p.id ? 'selected' : ''}>${esc(p.name)} (${esc(p.id)})</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label>关键词（用 | 或逗号分隔）或正则表达式</label>
+        <input class="input mono" data-draft="rule.pattern" value="${esc(d.pattern)}" placeholder="migration|权限|安全" />
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label>匹配范围</label>
+          <select class="select" data-change="rule-field">
+            <option value="both" ${d.matchField === 'both' ? 'selected' : ''}>标题 + 正文</option>
+            <option value="title" ${d.matchField === 'title' ? 'selected' : ''}>仅标题</option>
+            <option value="spec" ${d.matchField === 'spec' ? 'selected' : ''}>仅正文</option>
+          </select>
+        </div>
+        <div class="field" style="justify-content:flex-end;">
+          <div class="switch-row" style="height:29px;">
+            <span style="font-size:11.5px;color:var(--t2);">正则模式</span>
+            <button class="switch ${d.isRegex ? 'on' : ''}" data-action="toggle-rule-regex" role="switch" aria-checked="${d.isRegex}">
+              <span class="switch-thumb"></span>
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="editor-footer">
+        <span></span>
+        <div class="editor-footer-right">
+          <button class="btn sm" data-action="cancel-rule">取消</button>
+          <button class="btn primary sm" data-action="save-rule">保存</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderRulesTab(effective) {
+  const rulesHtml = effective.rules.length ? effective.rules.map((r, i) => {
+    const target = effective.profiles.find((p) => p.id === r.targetProfileId);
+    return `
+      <div class="rule-card ${r.enabled ? '' : 'disabled'}">
+        <div class="rule-row1">
+          <span class="rule-idx">${i + 1}</span>
+          <button class="switch ${r.enabled ? 'on' : ''}" data-action="toggle-rule-enabled" data-rule-id="${esc(r.id)}" role="switch" aria-checked="${r.enabled}" style="transform:scale(0.84);">
+            <span class="switch-thumb"></span>
+          </button>
+          <span class="rule-name">${esc(r.name)}</span>
+          <span class="rule-target">→ ${esc(target ? target.name : r.targetProfileId)}</span>
+        </div>
+        <div class="rule-pattern">
+          <span class="tiny-tag">${r.isRegex ? '正则' : '关键词'}</span>
+          <span class="truncate">${esc(r.pattern)}</span>
+        </div>
+        <div class="hover-actions">
+          <button class="icon-btn sm" data-action="edit-rule" data-rule-id="${esc(r.id)}" title="编辑">${icon('edit', 12)}</button>
+          ${i > 0 ? `<button class="icon-btn sm" data-action="move-rule" data-rule-id="${esc(r.id)}" data-dir="up" title="上移">${icon('chevron-up', 12)}</button>` : ''}
+          ${i < effective.rules.length - 1 ? `<button class="icon-btn sm" data-action="move-rule" data-rule-id="${esc(r.id)}" data-dir="down" title="下移">${icon('chevron-down', 12)}</button>` : ''}
+          <button class="icon-btn sm danger" data-action="delete-rule" data-rule-id="${esc(r.id)}" title="删除">${icon('trash', 12)}</button>
+        </div>
+      </div>
+    `;
+  }).join('') : `<div class="empty"><div class="empty-title">暂无硬规则</div><div class="empty-desc">添加关键词或正则规则，让高风险任务自动路由到指定档位。</div></div>`;
+
+  const sim = state.simResult;
+  const simResultHtml = sim ? `
+    <div class="sim-result ${sim.source === 'quota-fallback' ? 'is-fallback' : ''}">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+        <span class="src-badge ${esc(sim.source)}">${esc(formatSourceLabel(sim.source))}</span>
+        <span class="mono" style="font-size:11px;font-weight:600;color:var(--t1);">${esc(sim.profile.name)} (${esc(sim.profile.runnerId)}${sim.profile.model ? ` · ${esc(sim.profile.model)}` : ''})</span>
+      </div>
+      <div style="font-size:11px;color:var(--t2);line-height:1.35;">${esc(sim.sourceDetail)}</div>
+      <div class="code-block">${esc(sim.commandPreview)}</div>
+    </div>
+  ` : '';
+
+  return `
+    ${state.ruleDraft ? renderRuleEditor(effective) : ''}
+    <div class="section-head">
+      <div class="section-title"><span>硬规则（按顺序匹配）</span><span class="section-count">${effective.rules.length}</span></div>
+      <button class="btn sm" data-action="new-rule">${icon('plus', 12)}<span>新建</span></button>
+    </div>
+    <div class="list-stack">${rulesHtml}</div>
+
+    <div class="sim-card" aria-label="路由演练模拟器">
+      <div class="section-title">${icon('play', 12)}<span>路由演练模拟器</span></div>
+      <div class="field-row">
+        <input class="input" data-draft="simTitle" value="${esc(state.simTitle)}" placeholder="子任务标题" />
+        <select class="select" data-change="sim-profile">
+          <option value="${esc(AUTO_PROFILE_SENTINEL)}">自动匹配（按默认）</option>
+          ${effective.profiles.map((p) => `<option value="${esc(p.id)}" ${state.simProfile === p.id ? 'selected' : ''}>${esc(p.name)} (${esc(p.id)})</option>`).join('')}
+        </select>
+      </div>
+      <textarea class="textarea" data-draft="simSpec" placeholder="输入子任务说明（可测试硬规则命中与用量兜底实时降级）">${esc(state.simSpec)}</textarea>
+      <div style="display:flex;justify-content:flex-end;">
+        <button class="btn primary sm" data-action="run-preview">${icon('play', 11)}<span>演练路由</span></button>
+      </div>
+      ${simResultHtml}
+    </div>
+  `;
+}
+
+function renderRunnerEditor() {
+  const d = state.runnerDraft;
+  if (!d) return '';
+  return `
+    <div class="editor-card">
+      <div class="editor-head">
+        <span>${d.editingPreviousId ? `编辑运行器 · ${esc(d.name || d.id)}` : '新建自定义 CLI'}</span>
+        <button class="icon-btn sm" data-action="cancel-runner" title="关闭">${icon('close', 13)}</button>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label>运行器 ID</label>
+          <input class="input mono" data-draft="runner.id" value="${esc(d.id)}" placeholder="my-cli" />
+        </div>
+        <div class="field">
+          <label>显示名称</label>
+          <input class="input" data-draft="runner.name" value="${esc(d.name)}" placeholder="自定义 CLI" />
+        </div>
+      </div>
+      <div class="field">
+        <label>可执行文件路径</label>
+        <input class="input mono" data-draft="runner.command" value="${esc(d.command)}" placeholder="/path/to/cli" />
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label>默认参数</label>
+          <input class="input mono" data-draft="runner.baseArgsText" value="${esc(d.baseArgsText)}" placeholder="-y" />
+        </div>
+        <div class="field">
+          <label>模型参数 Flag</label>
+          <input class="input mono" data-draft="runner.modelFlag" value="${esc(d.modelFlag)}" placeholder="-m" />
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label>执行模式</label>
+          <select class="select" data-change="runner-mode">
+            <option value="terminal-orchestration" ${d.execMode === 'terminal-orchestration' ? 'selected' : ''}>TUI 编排</option>
+            <option value="exec" ${d.execMode === 'exec' ? 'selected' : ''}>非交互 exec</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>exec 子命令</label>
+          <input class="input mono" data-draft="runner.execSubcommand" value="${esc(d.execSubcommand)}" placeholder="exec" />
+        </div>
+      </div>
+      <div class="field">
+        <label>Effort 模板</label>
+        <input class="input mono" data-draft="runner.effortTemplate" value="${esc(d.effortTemplate)}" placeholder="-c model_reasoning_effort={effort}" />
+      </div>
+      <div class="field">
+        <label>已知模型（逗号分隔）</label>
+        <textarea class="textarea mono" data-draft="runner.knownModelsText" placeholder="model-a, model-b">${esc(d.knownModelsText)}</textarea>
+      </div>
+      <div class="field">
+        <label>备注</label>
+        <input class="input" data-draft="runner.notes" value="${esc(d.notes)}" placeholder="可选备注" />
+      </div>
+      <div class="editor-footer">
+        ${d.editingPreviousId ? `
+          <button class="btn danger-text sm" data-action="delete-runner" data-runner-id="${esc(d.editingPreviousId)}">
+            ${icon('trash', 12)}<span>删除</span>
+          </button>
+        ` : '<span></span>'}
+        <div class="editor-footer-right">
+          <button class="btn sm" data-action="cancel-runner">取消</button>
+          <button class="btn primary sm" data-action="save-runner">保存</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderRunnersTab() {
+  const runnersHtml = state.config.runners.length ? state.config.runners.map((r) => `
+    <div class="runner-card">
+      <div class="pc-row1">
+        <div class="pc-left">
+          <span class="pc-icon">${icon('terminal', 14)}</span>
+          <span class="pc-name">${esc(r.name)}</span>
+          <span class="pc-id">${esc(r.id)}</span>
+          <span class="tiny-tag">${r.execMode === 'exec' ? 'exec' : 'TUI 编排'}</span>
+        </div>
+        <span class="pc-quota">${(r.knownModels || []).length} 模型</span>
+      </div>
+      <div class="pc-row2"><span class="pc-tech">${esc(r.command)}</span></div>
+      ${r.notes ? `<div class="pc-row3" title="${esc(r.notes)}">${esc(r.notes)}</div>` : ''}
+      <div class="hover-actions">
+        <button class="icon-btn sm" data-action="edit-runner" data-runner-id="${esc(r.id)}" title="编辑运行器">${icon('edit', 12)}</button>
+      </div>
+    </div>
+  `).join('') : `<div class="empty"><div class="empty-title">暂无自定义 CLI</div><div class="empty-desc">添加如 my-cli / codex-custom 等外部 CLI 工具以接入自定义模型池。</div></div>`;
+
+  const integ = state.integration;
+  const integHtml = integ ? `
+    <div class="sim-card">
+      <div class="section-title">${icon('layers', 12)}<span>本机接入状态</span></div>
+      <div class="kv-row">
+        <span>CLI (orca-subtask)</span>
+        <span class="status-badge ${integ.cliInstalled ? 'default' : 'blocked'}">${integ.cliInstalled ? '已安装' : '未安装'}</span>
+      </div>
+      <div class="kv-path" title="${esc(integ.cliInstalledPath)}">${esc(integ.cliInstalledPath)}</div>
+      <div class="kv-row">
+        <span>Skill (subtask-router)</span>
+        <span class="status-badge ${integ.skillInstalled ? 'default' : 'blocked'}">${integ.skillInstalled ? '已同步' : '未同步'}</span>
+      </div>
+      <div class="kv-path" title="${esc(integ.skillInstalledPath)}">${esc(integ.skillInstalledPath)}</div>
+      <div class="kv-row">
+        <span>配置文件</span>
+        <span class="mono" style="font-size:10px;color:var(--t3);">${state.agents.length} 个内置 Agent</span>
+      </div>
+      <div class="kv-path" title="${esc(integ.configPath)}">${esc(integ.configPath)}</div>
+      <div style="display:flex;gap:6px;margin-top:4px;flex-wrap:wrap;">
+        <button class="btn primary sm" data-action="install-integration">${icon('check', 11)}<span>一键安装 / 同步</span></button>
+        <button class="btn sm" data-action="refresh-all">${icon('refresh', 11)}<span>刷新 Agent 模型</span></button>
+      </div>
+    </div>
+  ` : '';
+
+  return `
+    ${state.runnerDraft ? renderRunnerEditor() : ''}
+    <div class="section-head">
+      <div class="section-title"><span>自定义 CLI 运行器</span><span class="section-count">${state.config.runners.length}</span></div>
+      <button class="btn sm" data-action="new-runner">${icon('plus', 12)}<span>新建</span></button>
+    </div>
+    <div class="list-stack">${runnersHtml}</div>
+    ${integHtml}
+  `;
+}
+
+function renderHistoryTab() {
+  const summaries = computeFeedbackSummaries(state.history);
+  const statsHtml = summaries.length ? `
+    <div class="stats-strip" aria-label="各档位一次通过率">
+      ${summaries.map((s) => {
+        const tone = s.passRate >= 80 ? 'success' : s.passRate >= 50 ? 'warning' : 'danger';
+        return `<span class="stat-pill">
+          <span>${esc(s.profileName)}</span>
+          <span class="stat-rate ${tone}">${s.passRate}%</span>
+          <span class="mono" style="font-size:10px;color:var(--t3);">(${s.pass}/${s.total})</span>
+        </span>`;
+      }).join('')}
+    </div>
+  ` : '';
+
+  const listHtml = state.history.length ? state.history.map((item) => {
+    const grade = item.feedback ? item.feedback.grade : null;
+    const note = item.feedback && item.feedback.note ? item.feedback.note : '';
+    return `
+      <div class="hist-card">
+        <div class="hist-top">
+          <div class="hist-title">${esc(item.title)}</div>
+          <span class="hist-time">${esc(formatRelativeTime(item.at))}</span>
+        </div>
+        <div class="hist-meta">
+          <span class="src-badge ${esc(item.source)}">${esc(formatSourceLabel(item.source))}</span>
+          <span class="mono">${esc(item.matchedProfileName)} · ${esc(item.runnerId)}${item.model ? `/${esc(item.model)}` : ''}${item.effort ? ` (${esc(item.effort)})` : ''}</span>
+        </div>
+        ${note ? `<div class="hist-note">${esc(note)}</div>` : ''}
+        <div class="hist-bottom">
+          <span class="mono" style="font-size:10px;color:var(--t3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(item.dispatchId || item.projectName)}</span>
+          <div class="feedback-capsule">
+            <button class="fb-btn ${grade === 'pass' ? 'active-pass' : ''}" data-action="rate-history" data-entry-id="${esc(item.id)}" data-grade="pass">一次过</button>
+            <button class="fb-btn ${grade === 'rework' ? 'active-rework' : ''}" data-action="rate-history" data-entry-id="${esc(item.id)}" data-grade="rework">需返工</button>
+            <button class="fb-btn ${grade === 'escalated' ? 'active-escalated' : ''}" data-action="rate-history" data-entry-id="${esc(item.id)}" data-grade="escalated">已升级</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('') : `
+    <div class="empty">
+      ${icon('activity', 20)}
+      <div class="empty-title">暂无派发记录</div>
+      <div class="empty-desc">派发子任务后将自动记录命中档位与来源，可点击评价按钮积累一次通过率。</div>
+    </div>
+  `;
+
+  return `
+    <div class="section-head">
+      <div class="section-title"><span>派发记录</span><span class="section-count">${state.history.length}</span></div>
+      ${state.history.length ? `<button class="btn ghost xs" data-action="clear-history">清空记录</button>` : ''}
+    </div>
+    ${statsHtml}
+    <div class="list-stack">${listHtml}</div>
+  `;
+}
+
+function render() {
+  const root = document.getElementById('app');
+  if (!root) return;
+
+  if (state.loading && !state.config) {
+    root.innerHTML = `<div class="loading-wrap"><span class="spinner"></span><span>正在加载子任务路由配置...</span></div>`;
+    return;
+  }
+
+  if (!state.config) {
+    root.innerHTML = `
+      <div class="empty" style="margin-top:24px;">
+        ${icon('alert', 22)}
+        <div class="empty-title">无法加载路由配置</div>
+        <div class="empty-desc">${esc(state.error || '请点击重试重新读取配置')}</div>
+        <button class="btn primary sm" style="margin-top:8px;" data-action="refresh-all">重试</button>
+      </div>
+    `;
+    return;
+  }
+
+  const projectMeta = getSelectedProjectMeta(state.projects, state.selectedProjectId);
+  const view = getEffectiveView(state.config, state.selectedProjectId);
+  const effective = view.effective;
+
+  let bodyHtml = '';
+  if (state.tab === 'profiles') bodyHtml = renderProfilesTab(view, effective);
+  else if (state.tab === 'rules') bodyHtml = renderRulesTab(effective);
+  else if (state.tab === 'runners') bodyHtml = renderRunnersTab();
+  else bodyHtml = renderHistoryTab();
+
+  root.innerHTML = `
+    ${renderTopBar(view, projectMeta)}
+    ${renderToasts()}
+    ${renderQuotaStrip(view, effective)}
+    ${renderSegmented()}
+    ${bodyHtml}
+  `;
+}
+
+// ---------- Event Delegation ----------
+
+function setNestedDraft(path, value) {
+  if (path === 'boostUntilText') { state.boostUntilText = value; return; }
+  if (path === 'lockDate') { state.lockDate = value; return; }
+  if (path === 'simTitle') { state.simTitle = value; return; }
+  if (path === 'simSpec') { state.simSpec = value; return; }
+  const [group, key] = path.split('.');
+  if (group === 'profile' && state.profileDraft) state.profileDraft[key] = value;
+  else if (group === 'rule' && state.ruleDraft) state.ruleDraft[key] = value;
+  else if (group === 'runner' && state.runnerDraft) state.runnerDraft[key] = value;
+}
+
+document.addEventListener('input', (e) => {
+  const el = e.target;
+  if (!el || !el.dataset || !el.dataset.draft) return;
+  setNestedDraft(el.dataset.draft, el.value);
+});
+
+document.addEventListener('change', async (e) => {
+  const el = e.target;
+  if (!el || !el.dataset || !el.dataset.change || !state.config) return;
+  const kind = el.dataset.change;
+  const val = el.value;
+  const view = getEffectiveView(state.config, state.selectedProjectId);
+  const effective = view.effective;
+
+  if (kind === 'set-guard-default-fallback') {
+    const cur = getQuotaGuard(effective);
+    const next = { enabled: cur.enabled, minRemainingPercent: cur.minRemainingPercent };
+    if (val && val !== NO_FALLBACK_SENTINEL) next.defaultFallbackProfileId = val;
+    await runAction(async () => {
+      const res = await rpc('router.setQuotaGuard', { projectId: view.editableProjectId, quotaGuard: next });
+      state.config = res.config;
+    }, '已更新默认兜底档位');
+    return;
+  }
+
+  if (kind === 'profile-runner' && state.profileDraft) {
+    state.profileDraft.runnerId = val;
+    const opts = getModelOptions(state.config, state.agents, val);
+    const first = opts[0] && opts[0].value !== CUSTOM_MODEL_SENTINEL ? opts[0].value : '';
+    state.profileDraft.model = first;
+    state.profileCustomModel = !first;
+    render();
+    return;
+  }
+  if (kind === 'profile-model-select' && state.profileDraft) {
+    if (val === CUSTOM_MODEL_SENTINEL) {
+      state.profileCustomModel = true;
+    } else {
+      state.profileCustomModel = false;
+      state.profileDraft.model = val;
+    }
+    render();
+    return;
+  }
+  if (kind === 'profile-effort' && state.profileDraft) {
+    state.profileDraft.effort = val === DEFAULT_EFFORT_SENTINEL ? '' : val;
+    return;
+  }
+  if (kind === 'profile-worktree' && state.profileDraft) {
+    state.profileDraft.worktreePolicy = val;
+    return;
+  }
+  if (kind === 'profile-fallback' && state.profileDraft) {
+    state.profileDraft.fallbackProfileId = val === NO_FALLBACK_SENTINEL ? '' : val;
+    return;
+  }
+
+  if (kind === 'boost-profile') { state.boostProfileId = val; render(); return; }
+  if (kind === 'boost-scope') { state.boostScope = val; return; }
+  if (kind === 'lock-profile') { state.lockProfileId = val; return; }
+  if (kind === 'lock-mode') { state.lockMode = val; render(); return; }
+
+  if (kind === 'rule-target' && state.ruleDraft) { state.ruleDraft.targetProfileId = val; return; }
+  if (kind === 'rule-field' && state.ruleDraft) { state.ruleDraft.matchField = val; return; }
+  if (kind === 'sim-profile') { state.simProfile = val; return; }
+  if (kind === 'runner-mode' && state.runnerDraft) { state.runnerDraft.execMode = val; return; }
+});
+
+document.addEventListener('click', async (e) => {
+  const trigger = e.target.closest && e.target.closest('[data-action]');
+  if (!trigger) {
+    if (state.projectMenuOpen && !e.target.closest('.project-picker')) {
+      state.projectMenuOpen = false;
+      render();
+    }
+    return;
+  }
+  const action = trigger.dataset.action;
+  if (!state.config && action !== 'refresh-all') return;
+
+  const view = state.config ? getEffectiveView(state.config, state.selectedProjectId) : null;
+  const effective = view ? view.effective : null;
+  const projectMeta = getSelectedProjectMeta(state.projects, state.selectedProjectId);
+
+  if (action === 'toggle-project-menu') {
+    state.projectMenuOpen = !state.projectMenuOpen;
+    render();
+    return;
+  }
+  if (action === 'select-project') {
+    state.selectedProjectId = trigger.dataset.projectId || GLOBAL_PROJECT_ID;
+    state.projectMenuOpen = false;
+    state.profileDraft = null;
+    state.ruleDraft = null;
+    state.simResult = null;
+    render();
+    return;
+  }
+  if (action === 'toggle-project-mode') {
+    const nextInherit = !view.inheritingGlobal;
+    await runAction(async () => {
+      const res = await rpc('router.setProjectMode', {
+        projectId: projectMeta.id,
+        projectName: projectMeta.name,
+        projectPath: projectMeta.path,
+        inheritGlobal: nextInherit
+      });
+      state.config = res.config;
+    }, nextInherit ? '已切回继承全局配置' : `已为「${projectMeta.name}」启用独立配置`);
+    return;
+  }
+  if (action === 'refresh-all') {
+    await refreshBootstrap(true, true);
+    return;
+  }
+  if (action === 'refresh-quotas') {
+    await refreshQuotasOnly();
+    return;
+  }
+  if (action === 'dismiss-error') { state.error = null; render(); return; }
+  if (action === 'dismiss-notice') { state.notice = null; render(); return; }
+  if (action === 'toggle-quota-details') { state.quotaDetailsOpen = !state.quotaDetailsOpen; render(); return; }
+  if (action === 'toggle-guard-popover') { state.guardPopoverOpen = !state.guardPopoverOpen; render(); return; }
+  if (action === 'toggle-guard-acc') { state.guardAccordionOpen = !state.guardAccordionOpen; render(); return; }
+  if (action === 'toggle-boost-acc') { state.boostAccordionOpen = !state.boostAccordionOpen; render(); return; }
+
+  if (action === 'switch-tab') {
+    state.tab = trigger.dataset.tab || 'profiles';
+    state.projectMenuOpen = false;
+    if (state.tab === 'history') {
+      rpc('router.getHistory').then((res) => { state.history = res.history || []; render(); }).catch(() => {});
+    }
+    render();
+    return;
+  }
+
+  // Quota guard quick updates
+  if (action === 'toggle-guard-enabled') {
+    const cur = getQuotaGuard(effective);
+    const next = { enabled: !cur.enabled, minRemainingPercent: cur.minRemainingPercent };
+    if (cur.defaultFallbackProfileId) next.defaultFallbackProfileId = cur.defaultFallbackProfileId;
+    await runAction(async () => {
+      const res = await rpc('router.setQuotaGuard', { projectId: view.editableProjectId, quotaGuard: next });
+      state.config = res.config;
+    }, next.enabled ? '已开启用量兜底' : '已关闭用量兜底');
+    return;
+  }
+  if (action === 'set-guard-threshold') {
+    const cur = getQuotaGuard(effective);
+    const val = Number(trigger.dataset.threshold);
+    const next = { enabled: true, minRemainingPercent: val };
+    if (cur.defaultFallbackProfileId) next.defaultFallbackProfileId = cur.defaultFallbackProfileId;
+    await runAction(async () => {
+      const res = await rpc('router.setQuotaGuard', { projectId: view.editableProjectId, quotaGuard: next });
+      state.config = res.config;
+    }, `已设置保底红线为 ${val}%`);
+    return;
+  }
+
+  // Profiles CRUD
+  if (action === 'new-profile') {
+    const firstRunner = (getRunnerOptions(state.config, state.agents)[0] || {}).value || 'codex';
+    const models = getModelOptions(state.config, state.agents, firstRunner);
+    const defaultModel = models[0] && models[0].value !== CUSTOM_MODEL_SENTINEL ? models[0].value : '';
+    state.profileCustomModel = !defaultModel;
+    state.profileDraft = {
+      editingPreviousId: null,
+      id: '',
+      name: '',
+      description: '',
+      runnerId: firstRunner,
+      model: defaultModel,
+      effort: '',
+      worktreePolicy: 'inherit',
+      fallbackProfileId: ''
+    };
+    render();
+    return;
+  }
+  if (action === 'edit-profile') {
+    const p = effective.profiles.find((x) => x.id === trigger.dataset.profileId);
+    if (!p) return;
+    const opts = getModelOptions(state.config, state.agents, p.runnerId);
+    const inList = opts.some((o) => o.value !== CUSTOM_MODEL_SENTINEL && o.value === p.model);
+    state.profileCustomModel = Boolean(p.model && !inList);
+    state.profileDraft = {
+      editingPreviousId: p.id,
+      id: p.id,
+      name: p.name,
+      description: p.description || '',
+      runnerId: p.runnerId,
+      model: p.model || '',
+      effort: p.effort || '',
+      worktreePolicy: p.worktreePolicy || 'inherit',
+      fallbackProfileId: p.fallbackProfileId || ''
+    };
+    render();
+    return;
+  }
+  if (action === 'cancel-profile') { state.profileDraft = null; render(); return; }
+  if (action === 'save-profile') {
+    const d = state.profileDraft;
+    if (!d) return;
+    if (!d.id.trim()) { showError('请填写档位 ID'); render(); return; }
+    const profileObj = {
+      id: d.id.trim(),
+      name: d.name.trim() || d.id.trim(),
+      description: d.description.trim(),
+      runnerId: d.runnerId,
+      model: d.model.trim(),
+      effort: d.effort.trim(),
+      worktreePolicy: d.worktreePolicy || 'inherit'
+    };
+    if (d.fallbackProfileId && d.fallbackProfileId.trim()) {
+      profileObj.fallbackProfileId = d.fallbackProfileId.trim();
+    }
+    const payload = { projectId: view.editableProjectId, profile: profileObj };
+    if (d.editingPreviousId) payload.previousId = d.editingPreviousId;
+    await runAction(async () => {
+      const res = await rpc('router.saveProfile', payload);
+      state.config = res.config;
+      state.profileDraft = null;
+    }, `已保存档位「${profileObj.name}」`);
+    return;
+  }
+  if (action === 'delete-profile') {
+    const pid = trigger.dataset.profileId;
+    await runAction(async () => {
+      const res = await rpc('router.deleteProfile', { projectId: view.editableProjectId, profileId: pid });
+      state.config = res.config;
+      state.profileDraft = null;
+    }, '已删除档位');
+    return;
+  }
+  if (action === 'set-default-profile') {
+    const pid = trigger.dataset.profileId;
+    await runAction(async () => {
+      const res = await rpc('router.setDefaultProfile', { projectId: view.editableProjectId, profileId: pid });
+      state.config = res.config;
+    }, '已设为默认档位');
+    return;
+  }
+  if (action === 'quick-lock-profile') {
+    const pid = trigger.dataset.profileId;
+    await runAction(async () => {
+      const res = await rpc('router.setOverride', {
+        projectId: view.editableProjectId,
+        override: { enabled: true, mode: 'today', profileId: pid, expiresAt: formatLocalDate(new Date()) }
+      });
+      state.config = res.config;
+    }, '已锁定该档位（今日有效）');
+    return;
+  }
+  if (action === 'quick-boost-profile') {
+    const pid = trigger.dataset.profileId;
+    const p = effective.profiles.find((x) => x.id === pid);
+    const q = p ? matchQuotaForProfile(state.quotas, p) : null;
+    const expiresAt = q && q.nearestResetsAt && q.nearestResetsAt > Date.now() ? q.nearestResetsAt : Date.now() + 4 * 3600 * 1000;
+    const usedReal = Boolean(q && q.nearestResetsAt && q.nearestResetsAt > Date.now());
+    await runAction(async () => {
+      const res = await rpc('router.setResetBoost', {
+        projectId: view.editableProjectId,
+        resetBoost: { enabled: true, profileId: pid, expiresAt, scope: state.boostScope }
+      });
+      state.config = res.config;
+      state.boostUntilText = formatLocalDateTime(expiresAt);
+    }, usedReal ? `已按真实重置时间清仓（${formatShortTime(expiresAt)}）` : '已开启 4 小时清仓');
+    return;
+  }
+  if (action === 'clear-override') {
+    await runAction(async () => {
+      const res = await rpc('router.setOverride', { projectId: view.editableProjectId, override: null });
+      state.config = res.config;
+    }, '已解除临时锁定');
+    return;
+  }
+  if (action === 'clear-boost') {
+    await runAction(async () => {
+      const res = await rpc('router.setResetBoost', { projectId: view.editableProjectId, resetBoost: null });
+      state.config = res.config;
+    }, '已关闭额度清仓');
+    return;
+  }
+  if (action === 'apply-boost-preset') {
+    const defaultPaidId = (effective.profiles.find((p) => !state.config.runners.some((r) => r.id === p.runnerId)) || effective.profiles[0] || {}).id;
+    const pid = state.boostProfileId && effective.profiles.some((p) => p.id === state.boostProfileId) ? state.boostProfileId : defaultPaidId;
+    const preset = trigger.dataset.preset;
+    let expiresAt = Date.now() + 4 * 3600 * 1000;
+    if (preset === 'real') {
+      const p = effective.profiles.find((x) => x.id === pid);
+      const q = p ? matchQuotaForProfile(state.quotas, p) : null;
+      expiresAt = q && q.nearestResetsAt && q.nearestResetsAt > Date.now() ? q.nearestResetsAt : expiresAt;
+    } else if (preset === '2h') expiresAt = Date.now() + 2 * 3600 * 1000;
+    else if (preset === '4h') expiresAt = Date.now() + 4 * 3600 * 1000;
+    else if (preset === '8h') expiresAt = Date.now() + 8 * 3600 * 1000;
+    else if (preset === 'eod') expiresAt = endOfTodayEpochMs();
+    await runAction(async () => {
+      const res = await rpc('router.setResetBoost', {
+        projectId: view.editableProjectId,
+        resetBoost: { enabled: true, profileId: pid, expiresAt, scope: state.boostScope }
+      });
+      state.config = res.config;
+      state.boostUntilText = formatLocalDateTime(expiresAt);
+    }, `已开启额度清仓（截止 ${formatLocalDateTime(expiresAt)}）`);
+    return;
+  }
+  if (action === 'apply-boost-custom') {
+    const expiresAt = parseLocalDateTimeInput(state.boostUntilText);
+    if (!expiresAt || expiresAt <= Date.now()) { showError('截止时间格式应为 YYYY-MM-DD HH:mm 且晚于当前'); render(); return; }
+    const defaultPaidId = (effective.profiles.find((p) => !state.config.runners.some((r) => r.id === p.runnerId)) || effective.profiles[0] || {}).id;
+    const pid = state.boostProfileId && effective.profiles.some((p) => p.id === state.boostProfileId) ? state.boostProfileId : defaultPaidId;
+    await runAction(async () => {
+      const res = await rpc('router.setResetBoost', {
+        projectId: view.editableProjectId,
+        resetBoost: { enabled: true, profileId: pid, expiresAt, scope: state.boostScope }
+      });
+      state.config = res.config;
+    }, '已开启自定义截止清仓');
+    return;
+  }
+  if (action === 'apply-lock') {
+    const pid = state.lockProfileId && effective.profiles.some((p) => p.id === state.lockProfileId) ? state.lockProfileId : effective.defaultProfileId;
+    const overrideObj = { enabled: true, mode: state.lockMode, profileId: pid };
+    if (state.lockMode === 'today') overrideObj.expiresAt = formatLocalDate(new Date());
+    else if (state.lockMode === 'until') overrideObj.expiresAt = state.lockDate || formatLocalDate(new Date());
+    await runAction(async () => {
+      const res = await rpc('router.setOverride', { projectId: view.editableProjectId, override: overrideObj });
+      state.config = res.config;
+    }, '已开启临时锁定');
+    return;
+  }
+
+  // Rules
+  if (action === 'new-rule') {
+    state.ruleDraft = {
+      id: `rule_${Date.now()}`,
+      name: '',
+      enabled: true,
+      pattern: '',
+      isRegex: false,
+      matchField: 'both',
+      targetProfileId: effective.defaultProfileId || effective.profiles[0].id
+    };
+    render();
+    return;
+  }
+  if (action === 'edit-rule') {
+    const r = effective.rules.find((x) => x.id === trigger.dataset.ruleId);
+    if (!r) return;
+    state.ruleDraft = { ...r };
+    render();
+    return;
+  }
+  if (action === 'cancel-rule') { state.ruleDraft = null; render(); return; }
+  if (action === 'toggle-rule-regex' && state.ruleDraft) { state.ruleDraft.isRegex = !state.ruleDraft.isRegex; render(); return; }
+  if (action === 'save-rule') {
+    const d = state.ruleDraft;
+    if (!d) return;
+    if (!d.pattern.trim()) { showError('请填写关键词或正则表达式'); render(); return; }
+    await runAction(async () => {
+      const res = await rpc('router.saveRule', { projectId: view.editableProjectId, rule: d });
+      state.config = res.config;
+      state.ruleDraft = null;
+    }, '已保存硬规则');
+    return;
+  }
+  if (action === 'toggle-rule-enabled') {
+    const r = effective.rules.find((x) => x.id === trigger.dataset.ruleId);
+    if (!r) return;
+    await runAction(async () => {
+      const res = await rpc('router.saveRule', { projectId: view.editableProjectId, rule: { ...r, enabled: !r.enabled } });
+      state.config = res.config;
+    });
+    return;
+  }
+  if (action === 'move-rule') {
+    await runAction(async () => {
+      const res = await rpc('router.moveRule', {
+        projectId: view.editableProjectId,
+        ruleId: trigger.dataset.ruleId,
+        direction: trigger.dataset.dir
+      });
+      state.config = res.config;
+    });
+    return;
+  }
+  if (action === 'delete-rule') {
+    await runAction(async () => {
+      const res = await rpc('router.deleteRule', {
+        projectId: view.editableProjectId,
+        ruleId: trigger.dataset.ruleId
+      });
+      state.config = res.config;
+    }, '已删除硬规则');
+    return;
+  }
+  if (action === 'run-preview') {
+    const payload = {
+      projectId: state.selectedProjectId,
+      title: state.simTitle || '测试子任务',
+      spec: state.simSpec
+    };
+    if (state.simProfile && state.simProfile !== AUTO_PROFILE_SENTINEL) payload.profile = state.simProfile;
+    await runAction(async () => {
+      state.simResult = await rpc('router.preview', payload);
+    });
+    return;
+  }
+
+  // Runners
+  if (action === 'new-runner') {
+    state.runnerDraft = {
+      editingPreviousId: null,
+      id: '',
+      name: '',
+      command: '',
+      baseArgsText: '-y',
+      modelFlag: '-m',
+      effortTemplate: '-c model_reasoning_effort={effort}',
+      execMode: 'terminal-orchestration',
+      execSubcommand: 'exec',
+      knownModelsText: '',
+      notes: ''
+    };
+    render();
+    return;
+  }
+  if (action === 'edit-runner') {
+    const r = state.config.runners.find((x) => x.id === trigger.dataset.runnerId);
+    if (!r) return;
+    state.runnerDraft = {
+      editingPreviousId: r.id,
+      id: r.id,
+      name: r.name,
+      command: r.command,
+      baseArgsText: (r.baseArgs || []).join(' '),
+      modelFlag: r.modelFlag || '',
+      effortTemplate: r.effortTemplate || '',
+      execMode: r.execMode,
+      execSubcommand: r.execSubcommand || '',
+      knownModelsText: (r.knownModels || []).join(', '),
+      notes: r.notes || ''
+    };
+    render();
+    return;
+  }
+  if (action === 'cancel-runner') { state.runnerDraft = null; render(); return; }
+  if (action === 'save-runner') {
+    const d = state.runnerDraft;
+    if (!d) return;
+    if (!d.id.trim() || !d.command.trim()) { showError('请填写运行器 ID 和可执行文件路径'); render(); return; }
+    const runnerObj = {
+      id: d.id.trim(),
+      name: d.name.trim() || d.id.trim(),
+      command: d.command.trim(),
+      baseArgs: d.baseArgsText.split(/\s+/).map((s) => s.trim()).filter(Boolean),
+      modelFlag: d.modelFlag.trim(),
+      effortTemplate: d.effortTemplate.trim(),
+      execMode: d.execMode,
+      execSubcommand: d.execSubcommand.trim(),
+      knownModels: d.knownModelsText.split(/[,，\n]+/).map((s) => s.trim()).filter(Boolean)
+    };
+    if (d.notes.trim()) runnerObj.notes = d.notes.trim();
+    const payload = { runner: runnerObj };
+    if (d.editingPreviousId) payload.previousId = d.editingPreviousId;
+    await runAction(async () => {
+      const res = await rpc('router.saveRunner', payload);
+      state.config = res.config;
+      state.runnerDraft = null;
+    }, `已保存运行器「${runnerObj.name}」`);
+    return;
+  }
+  if (action === 'delete-runner') {
+    await runAction(async () => {
+      const res = await rpc('router.deleteRunner', { runnerId: trigger.dataset.runnerId });
+      state.config = res.config;
+      state.runnerDraft = null;
+    }, '已删除自定义运行器');
+    return;
+  }
+  if (action === 'install-integration') {
+    await runAction(async () => {
+      const res = await rpc('router.installIntegration');
+      state.integration = res.integration;
+    }, '已完成 CLI 与 Skill 安装同步');
+    return;
+  }
+
+  // History
+  if (action === 'rate-history') {
+    await runAction(async () => {
+      const res = await rpc('router.rateHistory', {
+        entryId: trigger.dataset.entryId,
+        grade: trigger.dataset.grade
+      });
+      state.history = res.history || [];
+    });
+    return;
+  }
+  if (action === 'clear-history') {
+    await runAction(async () => {
+      const res = await rpc('router.clearHistory');
+      state.history = res.history || [];
+    }, '已清空派发记录');
+    return;
+  }
+});
+
+// Theme & Worker Events
+function init() {
+  if (window.orca && typeof window.orca.on === 'function') {
+    window.orca.on('theme', (theme) => {
+      const scheme = theme && theme.colorScheme === 'dark' ? 'dark' : 'light';
+      document.documentElement.classList.toggle('dark', scheme === 'dark');
+      document.documentElement.classList.toggle('light', scheme === 'light');
+    });
+  }
+  if (window.orca && window.orca.plugin && typeof window.orca.plugin.on === 'function') {
+    window.orca.plugin.on('router.stateChanged', (payload) => {
+      if (!payload) return;
+      if (payload.config) state.config = payload.config;
+      if (payload.activeProjectId) state.selectedProjectId = payload.activeProjectId;
+      if (payload.history) state.history = payload.history;
+      render();
+    });
+  }
+  void refreshBootstrap(false);
+}
+
+init();
+</script>
+</body>
+</html>

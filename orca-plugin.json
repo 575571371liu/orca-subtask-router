@@ -1,0 +1,56 @@
+{
+  "manifestVersion": 2,
+  "id": "subtask-router",
+  "name": "Subtask Router",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "按项目可视化配置子任务档位、关键词硬规则与自定义 CLI，物尽其用地路由 Orca 子任务。",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "subtask-router",
+        "title": "子任务路由",
+        "icon": "layers",
+        "entry": "src/panel.html"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "active-route",
+        "text": "路由",
+        "icon": "layers",
+        "tooltip": "Subtask Router：查看当前项目子任务档位与锁定状态",
+        "command": "openPanel"
+      }
+    ],
+    "commands": [
+      {
+        "id": "openPanel",
+        "title": "Subtask Router: 打开子任务档位面板"
+      },
+      {
+        "id": "refreshModels",
+        "title": "Subtask Router: 刷新本机 Agent 模型列表"
+      }
+    ],
+    "events": [
+      {
+        "on": "workspace.changed"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "workspace:read"
+    }
+  ]
+}
