@@ -157,7 +157,7 @@
     top: calc(100% + 4px);
     left: 0;
     right: 0;
-    min-width: 210px;
+    min-width: min(210px, calc(100vw - 24px));
     background: var(--bg);
     border: 1px solid var(--line-strong);
     border-radius: 9px;
@@ -354,6 +354,8 @@
     font-weight: 600;
     color: var(--t2);
     letter-spacing: 0.01em;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 
   .quota-header-right {
@@ -375,6 +377,8 @@
     font-size: 10.5px;
     font-weight: 500;
     cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
     transition: all 120ms ease;
   }
 
@@ -862,6 +866,13 @@
     background: color-mix(in srgb, var(--danger) 12%, var(--bg));
     color: var(--danger);
     border-color: transparent;
+  }
+
+  .pc-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
   }
 
   .pc-quota {
@@ -1547,6 +1558,77 @@
     border: 2px solid var(--line-strong);
     border-top-color: var(--accent);
     animation: spin 0.7s linear infinite;
+  }
+
+  /* Give names priority in the narrow Orca sidebar. */
+  @media (max-width: 360px) {
+    .profile-card .pc-row1 {
+      display: grid;
+      grid-template-columns: 14px minmax(0, 1fr) auto;
+      grid-template-areas: "icon name name" ". id status";
+      column-gap: 6px;
+      row-gap: 3px;
+    }
+    .profile-card .pc-left { display: contents; }
+    .profile-card .pc-icon { grid-area: icon; }
+    .profile-card .pc-name { grid-area: name; min-width: 0; }
+    .profile-card .pc-id {
+      grid-area: id;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .profile-card .pc-status { grid-area: status; }
+    .profile-card .hover-actions {
+      align-self: flex-end;
+      box-shadow: none;
+    }
+    .profile-card:hover .hover-actions,
+    .profile-card:focus-within .hover-actions { position: static; }
+    .profile-card:hover .pc-quota,
+    .profile-card:focus-within .pc-quota { opacity: 1; }
+  }
+
+  @media (max-width: 300px) {
+    .segmented { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+
+  @media (max-width: 230px) {
+    .quota-row {
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas: "name value" "track track";
+      height: auto;
+      gap: 3px 8px;
+      padding: 3px 2px;
+    }
+    .quota-name { grid-area: name; }
+    .quota-track { grid-area: track; }
+    .quota-val { grid-area: value; }
+  }
+
+  @media (max-width: 210px) {
+    .quota-header {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 4px;
+    }
+    .quota-header-right { display: contents; }
+    .quota-header-right .icon-btn { grid-column: 2; grid-row: 1; }
+    .guard-chip { grid-column: 1 / -1; justify-self: start; }
+    .quota-row { column-gap: 4px; }
+    .quota-val { font-size: 10px; }
+    .profile-card .pc-row1 {
+      grid-template-columns: 14px minmax(0, 1fr);
+      grid-template-areas: "icon name" ". id" ". status";
+    }
+    .profile-card .pc-status { justify-self: start; }
+    .accordion-trigger { flex-wrap: wrap; gap: 3px 8px; }
+    .acc-left { flex-basis: 100%; }
+    .acc-right { margin-left: 19px; }
+  }
+
+  @media (max-width: 360px) and (hover: none) {
+    .profile-card .hover-actions { position: static; opacity: 1; pointer-events: auto; transform: none; }
   }
 </style>
 </head>
@@ -2406,15 +2488,14 @@ function renderProfilesTab(view, effective) {
         <div class="pc-row1">
           <div class="pc-left">
             <span class="pc-icon">${icon(profileIconName(p.id), 14)}</span>
-            <span class="pc-name">${esc(p.name)}</span>
-            <span class="pc-id">${esc(p.id)}</span>
-            ${badgeHtml}
+            <span class="pc-name" title="${esc(p.name)}">${esc(p.name)}</span>
+            <span class="pc-id" title="${esc(p.id)}">${esc(p.id)}</span>
           </div>
-          ${quotaHtml}
+          <span class="pc-status">${badgeHtml}${quotaHtml}</span>
         </div>
         <div class="pc-row2">
-          <span class="pc-tech">${esc(techParts.join(' · '))}</span>
-          ${fbTarget ? `<span class="pc-fallback">${icon('corner-down-right', 11)}<span>${esc(fbTarget.name)}</span></span>` : ''}
+          <span class="pc-tech" title="${esc(techParts.join(' · '))}">${esc(techParts.join(' · '))}</span>
+          ${fbTarget ? `<span class="pc-fallback" title="迁移至 ${esc(fbTarget.name)}">${icon('corner-down-right', 11)}<span>${esc(fbTarget.name)}</span></span>` : ''}
         </div>
         ${p.description ? `<div class="pc-row3" title="${esc(p.description)}">${esc(p.description)}</div>` : ''}
         <div class="hover-actions">
